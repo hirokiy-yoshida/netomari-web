@@ -1,0 +1,72 @@
+import { NextResponse } from 'next/server'
+import bcrypt from 'bcryptjs'
+import { z } from 'zod'
+import { prisma } from '@/lib/prisma'
+
+const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(6),
+})
+
+const SESSION_COOKIE = 'netomari_session'
+const SESSION_DAYS = 30
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json()
+    const data = loginSchema.parse(body)
+
+    const user = await prisma.user.findUnique({
+      where: { email: data.email },
+    })
+
+    if (!user) {
+      return NextResponse.json(
+        { error: 'メールアドレスまたはパスワードが正しくありません。' },
+        { status: 401 }
+      )
+    }
+
+    const passwordOk = await bcrypt.compare(data.password, user.passwordHash)
+    if (!passwordOk) {
+      return NextResponse.json(
+        { error: 'メールアドレスまたはパスワードが正しくありません。' },
+        { status: 401 }
+      )
+    }
+
+    const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
+    const session = await prisma.session.create({
+      data: {
+        userId: user.id,
+        expiresAt,
+      },
+    })
+
+    const response = NextResponse.json({
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        rank: user.rank,
+      },
+    })
+
+    response.cookies.set(SESSION_COOKIE, session.id, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      expires: expiresAt,
+    })
+
+    return response
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ error: '入力内容が不正です。' }, { status: 400 })
+    }
+
+    return NextResponse.json({ error: 'ログインに失敗しました。' }, { status: 500 })
+  }
+}

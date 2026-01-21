@@ -60,13 +60,17 @@ export default function VehiclesPage() {
               専門スタッフが丁寧にサポートします。
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Button size="lg" className="gap-2">
-                <Phone className="w-5 h-5" />
-                商談予約
+              <Button asChild size="lg" className="gap-2">
+                <Link href="/contact">
+                  <Phone className="w-5 h-5" />
+                  商談予約
+                </Link>
               </Button>
-              <Button size="lg" variant="outline" className="gap-2">
-                <Mail className="w-5 h-5" />
-                見積もり依頼
+              <Button asChild size="lg" variant="outline" className="gap-2">
+                <Link href="/contact">
+                  <Mail className="w-5 h-5" />
+                  見積もり依頼
+                </Link>
               </Button>
             </div>
           </div>
@@ -192,9 +196,11 @@ export default function VehiclesPage() {
                         <ArrowRight className="w-4 h-4" />
                       </Button>
                     </Link>
-                    <Button variant="outline" className="w-full gap-2">
-                      <Phone className="w-4 h-4" />
-                      商談予約
+                    <Button asChild variant="outline" className="w-full gap-2">
+                      <Link href="/contact">
+                        <Phone className="w-4 h-4" />
+                        商談予約
+                      </Link>
                     </Button>
                   </div>
                 </CardContent>

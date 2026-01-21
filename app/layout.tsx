@@ -9,23 +9,6 @@ const _zenKaku = Zen_Kaku_Gothic_New({ subsets: ["latin"], weight: ["400", "500"
 export const metadata: Metadata = {
   title: 'Netomari - キャンピングカー総合プラットフォーム',
   description: 'キャンピングカーの販売・レンタル、協力店検索、ユーザーコミュニティを提供する総合プラットフォーム。車中泊とアウトドアライフをトータルサポート。',
-  icons: {
-    icon: [
-      {
-        url: '/icon-light-32x32.png',
-        media: '(prefers-color-scheme: light)',
-      },
-      {
-        url: '/icon-dark-32x32.png',
-        media: '(prefers-color-scheme: dark)',
-      },
-      {
-        url: '/icon.svg',
-        type: 'image/svg+xml',
-      },
-    ],
-    apple: '/apple-icon.png',
-  },
 }
 
 export default function RootLayout({

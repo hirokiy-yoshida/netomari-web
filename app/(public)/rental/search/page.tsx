@@ -1,14 +1,11 @@
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"
 import { mockRentalVehicles } from "@/lib/mock-data"
 import Link from "next/link"
-import { Search, MapPin, Calendar, Users, Filter } from "lucide-react"
+import { Search, MapPin, Calendar, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 export default function RentalSearchPage() {
   return (
     <main className="min-h-screen">
-      <Header />
       
       {/* Hero Section with Search */}
       <section className="bg-gradient-to-br from-primary/10 via-background to-primary/5 pt-24 pb-16">
@@ -24,22 +21,7 @@ export default function RentalSearchPage() {
 
           {/* Search Form */}
           <div className="max-w-4xl mx-auto bg-card rounded-2xl p-6 border border-border shadow-lg">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-2">
-                  エリア
-                </label>
-                <div className="relative">
-                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
-                  <select className="w-full pl-10 pr-4 py-3 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary appearance-none">
-                    <option>すべてのエリア</option>
-                    <option>東京都</option>
-                    <option>神奈川県</option>
-                    <option>大阪府</option>
-                  </select>
-                </div>
-              </div>
-
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
               <div>
                 <label className="block text-sm font-medium text-foreground mb-2">
                   利用開始日
@@ -67,12 +49,8 @@ export default function RentalSearchPage() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3">
-              <Button variant="outline" className="gap-2">
-                <Filter className="w-4 h-4" />
-                詳細条件
-              </Button>
-              <Button className="flex-1 sm:flex-initial bg-primary hover:bg-primary/90 gap-2">
+            <div className="flex justify-end">
+              <Button className="w-full sm:w-auto bg-primary hover:bg-primary/90 gap-2">
                 <Search className="w-4 h-4" />
                 検索
               </Button>
@@ -169,7 +147,6 @@ export default function RentalSearchPage() {
         </div>
       </section>
 
-      <Footer />
     </main>
   )
 }

@@ -16,9 +16,9 @@ const footerLinks = {
   ],
   会社情報: [
     { label: "運営会社", href: "/about" },
-    { label: "プライバシーポリシー", href: "#" },
-    { label: "利用規約", href: "#" },
-    { label: "特定商取引法", href: "#" },
+    { label: "プライバシーポリシー", href: "/privacy" },
+    { label: "利用規約", href: "/terms" },
+    { label: "特定商取引法", href: "/tokushoho" },
   ],
 }
 

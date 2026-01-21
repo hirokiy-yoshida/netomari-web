@@ -1,11 +1,8 @@
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"
 import { Target, Users, Heart, Zap } from "lucide-react"
 
 export default function AboutPage() {
   return (
     <main className="min-h-screen">
-      <Header />
       
       {/* Hero Section */}
       <section className="bg-gradient-to-br from-primary/10 via-background to-primary/5 pt-24 pb-16">
@@ -126,7 +123,6 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <Footer />
     </main>
   )
 }

@@ -68,13 +68,13 @@ export default function RegisterPage() {
 
     try {
       const { passwordConfirm, ...userData } = formData
-      const user = register(userData)
+      const { user, error: authError } = await register(userData)
       
       if (user) {
         // Redirect to mypage after successful registration
         router.push('/mypage')
       } else {
-        setError('登録に失敗しました。もう一度お試しください')
+        setError(authError ?? '登録に失敗しました。もう一度お試しください')
       }
     } catch (err) {
       setError('登録に失敗しました。もう一度お試しください')
@@ -356,7 +356,7 @@ export default function RegisterPage() {
               <p className="text-sm text-muted-foreground mb-4">
                 すでにアカウントをお持ちの方
               </p>
-              <Link href="/auth/login">
+              <Link href="/login">
                 <Button variant="outline" className="w-full" size="lg">
                   ログイン
                 </Button>

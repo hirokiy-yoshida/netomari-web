@@ -1,12 +1,9 @@
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"
 import { Mail, Phone, MapPin, Send } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 export default function ContactPage() {
   return (
     <main className="min-h-screen">
-      <Header />
       
       {/* Hero Section */}
       <section className="bg-gradient-to-br from-primary/10 via-background to-primary/5 pt-24 pb-16">
@@ -159,7 +156,9 @@ export default function ContactPage() {
                       className="mt-1"
                     />
                     <label htmlFor="privacy" className="text-sm text-muted-foreground">
-                      <a href="#" className="text-primary hover:text-primary/80">プライバシーポリシー</a>
+                      <a href="/privacy" className="text-primary hover:text-primary/80">
+                        プライバシーポリシー
+                      </a>
                       に同意します
                     </label>
                   </div>
@@ -175,7 +174,6 @@ export default function ContactPage() {
         </div>
       </section>
 
-      <Footer />
     </main>
   )
 }

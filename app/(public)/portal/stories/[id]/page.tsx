@@ -1,5 +1,3 @@
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"
 import { mockStories } from "@/lib/mock-data"
 import { notFound } from "next/navigation"
 import { Eye, Heart, MapPin, Calendar, Tag } from "lucide-react"
@@ -21,7 +19,6 @@ export default async function StoryDetailPage({ params }: { params: Promise<{ id
 
   return (
     <main className="min-h-screen">
-      <Header />
       
       <article className="pt-24 pb-16">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -104,7 +101,6 @@ export default async function StoryDetailPage({ params }: { params: Promise<{ id
         </div>
       </article>
 
-      <Footer />
     </main>
   )
 }

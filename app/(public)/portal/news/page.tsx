@@ -1,12 +1,9 @@
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"
 import { mockNews } from "@/lib/mock-data"
 import { Calendar, Tag as TagIcon } from "lucide-react"
 
 export default function NewsPage() {
   return (
     <main className="min-h-screen">
-      <Header />
       
       {/* Hero Section */}
       <section className="bg-gradient-to-br from-primary/10 via-background to-primary/5 pt-24 pb-16">
@@ -78,7 +75,6 @@ export default function NewsPage() {
         </div>
       </section>
 
-      <Footer />
     </main>
   )
 }

@@ -1,3 +1,4 @@
+import Link from "next/link"
 import Image from "next/image"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -53,9 +54,11 @@ export function SpotsSection() {
               絶景、温泉、静かな場所など、あなたにぴったりの場所を見つけよう。
             </p>
           </div>
-          <Button variant="outline" className="gap-2 self-start md:self-auto bg-transparent">
-            すべてのスポットを見る
-            <ArrowRight className="w-4 h-4" />
+          <Button asChild variant="outline" className="gap-2 self-start md:self-auto bg-transparent">
+            <Link href="/partners">
+              すべてのスポットを見る
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           </Button>
         </div>
 

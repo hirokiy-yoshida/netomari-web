@@ -1,8 +1,7 @@
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"
 import { mockPartners } from "@/lib/mock-data"
 import { notFound } from "next/navigation"
 import { MapPin, Phone, Mail, Globe, Star, Clock, DollarSign } from "lucide-react"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 
 export default async function PartnerDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -22,7 +21,6 @@ export default async function PartnerDetailPage({ params }: { params: Promise<{ 
 
   return (
     <main className="min-h-screen">
-      <Header />
       
       <div className="pt-24 pb-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -165,8 +163,8 @@ export default async function PartnerDetailPage({ params }: { params: Promise<{ 
                   )}
                 </div>
 
-                <Button className="w-full bg-primary hover:bg-primary/90">
-                  予約する
+                <Button asChild className="w-full bg-primary hover:bg-primary/90">
+                  <Link href="/contact">予約する</Link>
                 </Button>
               </div>
 
@@ -203,7 +201,6 @@ export default async function PartnerDetailPage({ params }: { params: Promise<{ 
         </div>
       </div>
 
-      <Footer />
     </main>
   )
 }

@@ -26,13 +26,13 @@ function LoginForm() {
     setLoading(true)
 
     try {
-      const user = login(email, password)
+      const { user, error: authError } = await login(email, password)
       
       if (user) {
         // Redirect to original page or mypage
         router.push(redirect)
       } else {
-        setError('メールアドレスまたはパスワードが正しくありません')
+        setError(authError ?? 'メールアドレスまたはパスワードが正しくありません')
       }
     } catch (err) {
       setError('ログインに失敗しました。もう一度お試しください')
@@ -132,7 +132,7 @@ function LoginForm() {
               <p className="text-sm text-muted-foreground mb-4">
                 アカウントをお持ちでない方
               </p>
-              <Link href="/auth/register">
+              <Link href="/register">
                 <Button variant="outline" className="w-full" size="lg">
                   新規会員登録
                 </Button>

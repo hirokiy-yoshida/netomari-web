@@ -1,5 +1,3 @@
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"
 import { mockStories } from "@/lib/mock-data"
 import Link from "next/link"
 import { Eye, Heart, MapPin, Calendar } from "lucide-react"
@@ -8,7 +6,6 @@ import { Button } from "@/components/ui/button"
 export default function StoriesPage() {
   return (
     <main className="min-h-screen">
-      <Header />
       
       {/* Hero Section */}
       <section className="bg-gradient-to-br from-primary/10 via-background to-primary/5 pt-24 pb-16">
@@ -29,8 +26,8 @@ export default function StoriesPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between mb-8">
             <h2 className="text-2xl font-bold text-foreground">最新の体験記</h2>
-            <Button className="bg-primary hover:bg-primary/90">
-              体験記を投稿する
+            <Button asChild className="bg-primary hover:bg-primary/90">
+              <Link href="/portal/stories/new">体験記を投稿する</Link>
             </Button>
           </div>
 
@@ -105,7 +102,6 @@ export default function StoriesPage() {
         </div>
       </section>
 
-      <Footer />
     </main>
   )
 }

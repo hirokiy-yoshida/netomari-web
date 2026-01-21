@@ -22,7 +22,6 @@ export default function RentalDetailPage({ params }: RentalDetailPageProps) {
   return <RentalBookingFlow rental={rental} />
 }
 
-
 function RentalBookingFlow({ rental }: { rental: any }) {
   const { vehicle } = rental
 

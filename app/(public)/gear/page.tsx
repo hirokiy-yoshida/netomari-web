@@ -1,5 +1,3 @@
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"
 import { mockGear } from "@/lib/mock-data"
 import Link from "next/link"
 import { Star, Package } from "lucide-react"
@@ -8,7 +6,6 @@ import { Button } from "@/components/ui/button"
 export default function GearPage() {
   return (
     <main className="min-h-screen">
-      <Header />
       
       {/* Hero Section */}
       <section className="bg-gradient-to-br from-primary/10 via-background to-primary/5 pt-24 pb-16">
@@ -122,7 +119,6 @@ export default function GearPage() {
         </div>
       </section>
 
-      <Footer />
     </main>
   )
 }

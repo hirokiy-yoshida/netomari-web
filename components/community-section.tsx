@@ -1,7 +1,9 @@
+import Link from "next/link"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { MessageCircle, Heart, Share2, ArrowRight } from "lucide-react"
+import { mockStories } from "@/lib/mock-data"
 
 const posts = [
   {
@@ -43,6 +45,10 @@ const posts = [
 ]
 
 export function CommunitySection() {
+  const formatCount = (count: number) => {
+    return new Intl.NumberFormat("ja-JP").format(count)
+  }
+
   return (
     <section id="community" className="py-24 bg-background">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -64,7 +70,9 @@ export function CommunitySection() {
                   <MessageCircle className="w-5 h-5 text-primary" />
                 </div>
                 <div>
-                  <div className="font-medium text-foreground">毎日1,000+の新規投稿</div>
+                  <div className="font-medium text-foreground">
+                    毎日{formatCount(mockStories.length)}件の新規投稿
+                  </div>
                   <div className="text-sm text-muted-foreground">活発な情報交換</div>
                 </div>
               </div>
@@ -79,9 +87,11 @@ export function CommunitySection() {
               </div>
             </div>
 
-            <Button className="mt-8 bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
-              コミュニティに参加
-              <ArrowRight className="w-4 h-4" />
+            <Button asChild className="mt-8 bg-primary hover:bg-primary/90 text-primary-foreground gap-2">
+              <Link href="/portal/stories">
+                コミュニティに参加
+                <ArrowRight className="w-4 h-4" />
+              </Link>
             </Button>
           </div>
 

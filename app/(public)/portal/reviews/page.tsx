@@ -1,12 +1,9 @@
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"  
 import { mockReviews, mockVehicles } from "@/lib/mock-data"
 import { Star, ThumbsUp } from "lucide-react"
 
 export default function ReviewsPage() {
   return (
     <main className="min-h-screen">
-      <Header />
       
       {/* Hero Section */}
       <section className="bg-gradient-to-br from-primary/10 via-background to-primary/5 pt-24 pb-16">
@@ -114,7 +111,6 @@ export default function ReviewsPage() {
         </div>
       </section>
 
-      <Footer />
     </main>
   )
 }

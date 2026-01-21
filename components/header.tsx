@@ -1,12 +1,17 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
+import { getCurrentUser, logout, type AuthUser } from "@/lib/auth"
 import { Menu, X, MapPin, Users, Car, BookOpen } from "lucide-react"
 
 export function Header() {
+  const router = useRouter()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [isChecking, setIsChecking] = useState(true)
 
   const navItems = [
     { label: "レンタル", href: "/rental/search", icon: Car },
@@ -14,6 +19,40 @@ export function Header() {
     { label: "スポット", href: "/partners", icon: MapPin },
     { label: "コミュニティ", href: "/portal/stories", icon: Users },
   ]
+
+  useEffect(() => {
+    let isActive = true
+
+    const loadUser = async () => {
+      try {
+        const currentUser = await getCurrentUser()
+        if (isActive) {
+          setUser(currentUser)
+        }
+      } catch {
+        if (isActive) {
+          setUser(null)
+        }
+      } finally {
+        if (isActive) {
+          setIsChecking(false)
+        }
+      }
+    }
+
+    loadUser()
+
+    return () => {
+      isActive = false
+    }
+  }, [])
+
+  const handleLogout = async () => {
+    await logout()
+    setUser(null)
+    setIsMenuOpen(false)
+    router.push("/login")
+  }
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md border-b border-border">
@@ -43,12 +82,30 @@ export function Header() {
 
           {/* Desktop CTA */}
           <div className="hidden md:flex items-center gap-3">
-            <Button variant="ghost" size="sm">
-              ログイン
-            </Button>
-            <Button size="sm" className="bg-primary hover:bg-primary/90 text-primary-foreground">
-              無料で始める
-            </Button>
+            {isChecking ? null : user ? (
+              <>
+                <span className="text-sm font-medium text-foreground">
+                  {user.lastName}
+                  {user.firstName}
+                </span>
+                <Button variant="outline" size="sm" onClick={handleLogout}>
+                  ログアウト
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/login">ログイン</Link>
+                </Button>
+                <Button
+                  asChild
+                  size="sm"
+                  className="bg-primary hover:bg-primary/90 text-primary-foreground"
+                >
+                  <Link href="/register">無料で始める</Link>
+                </Button>
+              </>
+            )}
           </div>
 
           {/* Mobile Menu Button */}
@@ -81,12 +138,33 @@ export function Header() {
                 </Link>
               ))}
               <div className="flex flex-col gap-2 mt-4 px-4">
-                <Button variant="outline" className="w-full bg-transparent">
-                  ログイン
-                </Button>
-                <Button className="w-full bg-primary hover:bg-primary/90 text-primary-foreground">
-                  無料で始める
-                </Button>
+                {isChecking ? null : user ? (
+                  <>
+                    <div className="px-2 text-sm font-medium text-foreground">
+                      {user.lastName}
+                      {user.firstName}
+                    </div>
+                    <Button variant="outline" className="w-full bg-transparent" onClick={handleLogout}>
+                      ログアウト
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button asChild variant="outline" className="w-full bg-transparent">
+                      <Link href="/login" onClick={() => setIsMenuOpen(false)}>
+                        ログイン
+                      </Link>
+                    </Button>
+                    <Button
+                      asChild
+                      className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
+                    >
+                      <Link href="/register" onClick={() => setIsMenuOpen(false)}>
+                        無料で始める
+                      </Link>
+                    </Button>
+                  </>
+                )}
               </div>
             </nav>
           </div>

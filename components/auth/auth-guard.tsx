@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
-import { isAuthenticated } from '@/lib/auth'
+import { getCurrentUser } from '@/lib/auth'
 
 interface AuthGuardProps {
   children: React.ReactNode
@@ -11,17 +11,35 @@ interface AuthGuardProps {
 export function AuthGuard({ children }: AuthGuardProps) {
   const router = useRouter()
   const pathname = usePathname()
+  const [isChecking, setIsChecking] = useState(true)
+  const [isAuthed, setIsAuthed] = useState(false)
 
   useEffect(() => {
-    if (!isAuthenticated()) {
-      // Redirect to login with return URL
-      const returnUrl = encodeURIComponent(pathname)
-      router.push(`/auth/login?redirect=${returnUrl}`)
+    let isActive = true
+    const checkAuth = async () => {
+      const user = await getCurrentUser()
+      if (!isActive) return
+
+      if (!user) {
+        const returnUrl = encodeURIComponent(pathname)
+        router.push(`/login?redirect=${returnUrl}`)
+        setIsAuthed(false)
+      } else {
+        setIsAuthed(true)
+      }
+
+      setIsChecking(false)
+    }
+
+    checkAuth()
+
+    return () => {
+      isActive = false
     }
   }, [router, pathname])
 
   // Show nothing while checking auth (prevents flash of protected content)
-  if (!isAuthenticated()) {
+  if (isChecking || !isAuthed) {
     return null
   }
 

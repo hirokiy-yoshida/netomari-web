@@ -1,5 +1,3 @@
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"
 import { mockEvents } from "@/lib/mock-data"
 import Link from "next/link"
 import { Calendar, MapPin, Users, Tag } from "lucide-react"
@@ -8,7 +6,6 @@ import { Button } from "@/components/ui/button"
 export default function EventsPage() {
   return (
     <main className="min-h-screen">
-      <Header />
       
       {/* Hero Section */}
       <section className="bg-gradient-to-br from-primary/10 via-background to-primary/5 pt-24 pb-16">
@@ -120,7 +117,6 @@ export default function EventsPage() {
         </div>
       </section>
 
-      <Footer />
     </main>
   )
 }

@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { ArrowRight, Check } from "lucide-react"
 
@@ -32,12 +33,19 @@ export function CTASection() {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-4 justify-center mt-10">
-          <Button size="lg" className="bg-card hover:bg-card/90 text-foreground gap-2">
-            無料で始める
-            <ArrowRight className="w-4 h-4" />
+          <Button asChild size="lg" className="bg-card hover:bg-card/90 text-foreground gap-2">
+            <Link href="/register">
+              無料で始める
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           </Button>
-          <Button size="lg" variant="outline" className="border-primary-foreground/30 text-primary-foreground hover:bg-primary-foreground/10 bg-transparent">
-            詳しく見る
+          <Button
+            asChild
+            size="lg"
+            variant="outline"
+            className="border-primary-foreground/30 text-primary-foreground hover:bg-primary-foreground/10 bg-transparent"
+          >
+            <Link href="/about">詳しく見る</Link>
           </Button>
         </div>
       </div>

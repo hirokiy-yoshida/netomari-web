@@ -1,8 +1,7 @@
-import { Header } from "@/components/header"
-import { Footer } from "@/components/footer"
 import { mockVehicles } from "@/lib/mock-data"
 import { notFound } from "next/navigation"
 import { Car, Users, Gauge, Weight, Ruler, Calendar, Check } from "lucide-react"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 
 export default async function VehicleDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -22,7 +21,6 @@ export default async function VehicleDetailPage({ params }: { params: Promise<{ 
 
   return (
     <main className="min-h-screen">
-      <Header />
       
       <div className="pt-24 pb-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -141,15 +139,17 @@ export default async function VehicleDetailPage({ params }: { params: Promise<{ 
 
               {/* CTA */}
               <div className="flex flex-col sm:flex-row gap-4">
-                <Button
-                  size="lg"
-                  className="flex-1 bg-primary hover:bg-primary/90"
-                  disabled={vehicle.status !== 'Available'}
-                >
-                  {vehicle.status === 'Available' ? 'お問い合わせ' : '売約済み'}
-                </Button>
-                <Button size="lg" variant="outline" className="flex-1">
-                  見積もり依頼
+                {vehicle.status === 'Available' ? (
+                  <Button asChild size="lg" className="flex-1 bg-primary hover:bg-primary/90">
+                    <Link href="/contact">お問い合わせ</Link>
+                  </Button>
+                ) : (
+                  <Button size="lg" className="flex-1" disabled>
+                    売約済み
+                  </Button>
+                )}
+                <Button asChild size="lg" variant="outline" className="flex-1">
+                  <Link href="/contact">見積もり依頼</Link>
                 </Button>
               </div>
 
@@ -171,7 +171,6 @@ export default async function VehicleDetailPage({ params }: { params: Promise<{ 
         </div>
       </div>
 
-      <Footer />
     </main>
   )
 }

@@ -219,9 +219,11 @@ export default function PartnersPage() {
                         <ArrowRight className="w-4 h-4" />
                       </Button>
                     </Link>
-                    <Button variant="outline" className="w-full gap-2">
-                      <Phone className="w-4 h-4" />
-                      予約・問い合わせ
+                    <Button asChild variant="outline" className="w-full gap-2">
+                      <Link href="/contact">
+                        <Phone className="w-4 h-4" />
+                        予約・問い合わせ
+                      </Link>
                     </Button>
                   </div>
                 </CardContent>
