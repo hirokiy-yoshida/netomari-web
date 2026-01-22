@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Header } from '@/components/header'
 import { Footer } from '@/components/footer'
@@ -8,38 +8,81 @@ import { Button } from '@/components/ui/button'
 import { Trash2, Plus, Minus } from 'lucide-react'
 import Link from 'next/link'
 
-// Mock cart data
-const mockCartItems = [
-  {
-    id: '1',
-    type: 'vehicle',
-    name: 'トヨタ ハイエース キャンピングカー',
-    pricePerDay: 15000,
-    days: 3,
-    image: '/vehicles/hiace-1.jpg',
-    location: '東京都渋谷区'
-  },
-  {
-    id: '2',
-    type: 'option',
-    name: 'チャイルドシート',
-    pricePerDay: 1000,
-    days: 3,
-  },
-  {
-    id: '3',
-    type: 'option',
-    name: '保険（フルカバー）',
-    pricePerDay: 3000,
-    days: 3,
-  }
-]
+type CartData = {
+  rentalId: string
+  vehicleId: string
+  vehicleName: string
+  location: string
+  pricePerDay: number
+  startDate: string
+  endDate: string
+  days: number
+  options: Array<{
+    id: string
+    name: string
+    price: number
+    type: 'PerDay' | 'OneTime'
+    category: 'Vehicle' | 'Gear' | 'Activity'
+  }>
+  total: number
+}
+
+type CartLineItem = {
+  id: string
+  type: 'vehicle' | 'option'
+  name: string
+  price: number
+  billing: 'PerDay' | 'OneTime'
+  days?: number
+  location?: string
+}
 
 export default function CartPage() {
   const router = useRouter()
-  const [items, setItems] = useState(mockCartItems)
+  const [cartData, setCartData] = useState<CartData | null>(null)
+  const [items, setItems] = useState<CartLineItem[]>([])
 
-  const subtotal = items.reduce((sum, item) => sum + (item.pricePerDay * item.days), 0)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const raw = sessionStorage.getItem('rentalCart')
+    if (!raw) return
+    const data = JSON.parse(raw) as CartData
+    setCartData(data)
+  }, [])
+
+  useEffect(() => {
+    if (!cartData) {
+      setItems([])
+      return
+    }
+    const baseItem: CartLineItem = {
+      id: cartData.vehicleId,
+      type: 'vehicle',
+      name: cartData.vehicleName,
+      price: cartData.pricePerDay,
+      billing: 'PerDay',
+      days: cartData.days,
+      location: cartData.location,
+    }
+    const optionItems: CartLineItem[] = cartData.options.map((option) => ({
+      id: option.id,
+      type: 'option',
+      name: option.name,
+      price: option.price,
+      billing: option.type,
+      days: option.type === 'PerDay' ? cartData.days : undefined,
+    }))
+    setItems([baseItem, ...optionItems])
+  }, [cartData])
+
+  const subtotal = useMemo(() => {
+    return items.reduce((sum, item) => {
+      if (item.billing === 'PerDay' && item.days) {
+        return sum + item.price * item.days
+      }
+      return sum + item.price
+    }, 0)
+  }, [items])
   const tax = Math.floor(subtotal * 0.1)
   const total = subtotal + tax
 
@@ -51,7 +94,23 @@ export default function CartPage() {
   }
 
   const removeItem = (id: string) => {
-    setItems(items.filter(item => item.id !== id))
+    if (!cartData) return
+    const target = items.find((item) => item.id === id)
+    if (!target) return
+    if (target.type === 'vehicle') {
+      setCartData(null)
+      setItems([])
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem('rentalCart')
+      }
+      return
+    }
+    const nextOptions = cartData.options.filter((option) => option.id !== id)
+    const nextData = { ...cartData, options: nextOptions }
+    setCartData(nextData)
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('rentalCart', JSON.stringify(nextData))
+    }
   }
 
   return (
@@ -95,10 +154,14 @@ export default function CartPage() {
                         )}
                         <div className="flex items-center gap-4 text-sm">
                           <span className="text-muted-foreground">
-                            {formatPrice(item.pricePerDay)} × {item.days}日
+                            {item.billing === 'PerDay' && item.days
+                              ? `${formatPrice(item.price)} × ${item.days}日`
+                              : `${formatPrice(item.price)}`}
                           </span>
                           <span className="font-medium text-foreground">
-                            {formatPrice(item.pricePerDay * item.days)}
+                            {item.billing === 'PerDay' && item.days
+                              ? formatPrice(item.price * item.days)
+                              : formatPrice(item.price)}
                           </span>
                         </div>
                       </div>

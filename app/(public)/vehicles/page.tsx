@@ -18,15 +18,16 @@ import {
   Mail
 } from "lucide-react"
 import { mockVehicles } from "@/lib/mock-data"
+import { getVehicleTypeLabel } from "@/lib/vehicle-types"
 
-type VehicleType = "All" | "VanCon" | "CabCon" | "BusCon" | "Trailer"
+type VehicleType = "All" | "VanCon" | "CabCon" | "BusCon" | "Trailer" | "KeiVan"
 type PriceRange = "All" | "～500万円" | "500～1000万円" | "1000万円～"
 
 export default function VehiclesPage() {
   const [selectedType, setSelectedType] = useState<VehicleType>("All")
   const [selectedPrice, setSelectedPrice] = useState<PriceRange>("All")
 
-  const vehicleTypes: VehicleType[] = ["All", "VanCon", "CabCon", "BusCon", "Trailer"]
+  const vehicleTypes: VehicleType[] = ["All", "VanCon", "CabCon", "BusCon", "Trailer", "KeiVan"]
   const priceRanges: PriceRange[] = ["All", "～500万円", "500～1000万円", "1000万円～"]
 
   const filteredVehicles = mockVehicles.filter((vehicle) => {
@@ -99,7 +100,7 @@ export default function VehiclesPage() {
                     size="sm"
                     onClick={() => setSelectedType(type)}
                   >
-                    {type === "All" ? "すべて" : type}
+                    {type === "All" ? "すべて" : getVehicleTypeLabel(type)}
                   </Button>
                 ))}
               </div>
@@ -151,7 +152,7 @@ export default function VehiclesPage() {
                   />
                   <div className="absolute top-3 right-3">
                     <Badge className="bg-background/90 text-foreground">
-                      {vehicle.type}
+                      {getVehicleTypeLabel(vehicle.type)}
                     </Badge>
                   </div>
                   {vehicle.status === "Available" && (

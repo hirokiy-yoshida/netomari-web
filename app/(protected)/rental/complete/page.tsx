@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { Header } from '@/components/header'
 import { Footer } from '@/components/footer'
 import { Button } from '@/components/ui/button'
@@ -7,6 +8,14 @@ import { CheckCircle, Calendar, MapPin, Mail } from 'lucide-react'
 import Link from 'next/link'
 
 export default function CompletePage() {
+  const [orderDetails, setOrderDetails] = useState<{
+    vehicleName: string
+    startDate: string
+    endDate: string
+    pickupLocation: string
+    total: number
+  } | null>(null)
+
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat('ja-JP', {
       style: 'currency',
@@ -16,13 +25,20 @@ export default function CompletePage() {
 
   // Mock order data
   const orderNumber = 'ORD-' + Math.floor(Math.random() * 1000000).toString().padStart(6, '0')
-  const orderDetails = {
-    vehicleName: 'トヨタ ハイエース キャンピングカー',
-    startDate: '2026-02-01',
-    endDate: '2026-02-04',
-    pickupLocation: '東京都渋谷区○○1-2-3',
-    total: 62700,
-  }
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const raw = sessionStorage.getItem('rentalOrder')
+    if (!raw) return
+    const data = JSON.parse(raw) as {
+      vehicleName: string
+      startDate: string
+      endDate: string
+      pickupLocation: string
+      total: number
+    }
+    setOrderDetails(data)
+    sessionStorage.removeItem('rentalOrder')
+  }, [])
 
   return (
     <main className="min-h-screen flex flex-col">
@@ -59,7 +75,9 @@ export default function CompletePage() {
               {/* Vehicle */}
               <div>
                 <p className="text-sm text-muted-foreground mb-1">車両</p>
-                <p className="text-lg font-medium text-foreground">{orderDetails.vehicleName}</p>
+                <p className="text-lg font-medium text-foreground">
+                  {orderDetails?.vehicleName ?? '予約内容が見つかりません'}
+                </p>
               </div>
 
               {/* Dates */}
@@ -69,14 +87,14 @@ export default function CompletePage() {
                     <Calendar className="w-4 h-4" />
                     <span>利用開始日</span>
                   </div>
-                  <p className="font-medium text-foreground">{orderDetails.startDate}</p>
+                  <p className="font-medium text-foreground">{orderDetails?.startDate ?? '-'}</p>
                 </div>
                 <div>
                   <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
                     <Calendar className="w-4 h-4" />
                     <span>利用終了日</span>
                   </div>
-                  <p className="font-medium text-foreground">{orderDetails.endDate}</p>
+                  <p className="font-medium text-foreground">{orderDetails?.endDate ?? '-'}</p>
                 </div>
               </div>
 
@@ -86,14 +104,16 @@ export default function CompletePage() {
                   <MapPin className="w-4 h-4" />
                   <span>受取場所</span>
                 </div>
-                <p className="font-medium text-foreground">{orderDetails.pickupLocation}</p>
+                <p className="font-medium text-foreground">{orderDetails?.pickupLocation ?? '-'}</p>
               </div>
 
               {/* Total */}
               <div className="pt-4 border-t border-border">
                 <div className="flex items-center justify-between">
                   <span className="text-lg font-semibold text-foreground">お支払い金額</span>
-                  <span className="text-2xl font-bold text-primary">{formatPrice(orderDetails.total)}</span>
+                  <span className="text-2xl font-bold text-primary">
+                    {orderDetails ? formatPrice(orderDetails.total) : formatPrice(0)}
+                  </span>
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">※決済完了済み</p>
               </div>

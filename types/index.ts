@@ -6,7 +6,7 @@ export type BookingStep = 'vehicle' | 'gear' | 'activity' | 'confirm'
 export interface Vehicle {
     id: string
     name: string
-    type: 'VanCon' | 'CabCon' | 'BusCon' | 'Trailer' | 'Other'
+    type: 'VanCon' | 'CabCon' | 'BusCon' | 'Trailer' | 'KeiVan' | 'Other'
     manufacturer: string
     year: number
     price: number
@@ -34,7 +34,8 @@ export interface RentalVehicle {
     pricePerDay: number
     availableDates: string[] // ISO date strings
     unavailableDates: string[] // ISO date strings
-    status: 'Active' | 'Inactive' | 'Maintenance'
+    maintenanceDates?: string[] // ISO date strings
+    status: 'Available' | 'OnRent' | 'Returned' | 'Maintenance'
     options: RentalOption[]
 }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Header } from '@/components/header'
 import { Footer } from '@/components/footer'
@@ -9,6 +9,16 @@ import { CreditCard, Lock, ShieldCheck, AlertCircle } from 'lucide-react'
 
 export default function CheckoutPage() {
   const router = useRouter()
+  const [orderSummary, setOrderSummary] = useState<{
+    vehicleName: string
+    startDate: string
+    endDate: string
+    days: number
+    subtotal: number
+    tax: number
+    total: number
+    pickupLocation: string
+  } | null>(null)
   const [loading, setLoading] = useState(false)
   const [cardData, setCardData] = useState({
     cardNumber: '',
@@ -24,21 +34,55 @@ export default function CheckoutPage() {
     }).format(price)
   }
 
-  // Mock order data
-  const orderSummary = {
-    vehicleName: 'トヨタ ハイエース キャンピングカー',
-    startDate: '2026-02-01',
-    endDate: '2026-02-04',
-    days: 3,
-    subtotal: 57000,
-    tax: 5700,
-    total: 62700,
-  }
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const raw = sessionStorage.getItem('rentalCart')
+    if (!raw) return
+    const data = JSON.parse(raw) as {
+      vehicleName: string
+      startDate: string
+      endDate: string
+      days: number
+      location: string
+      pricePerDay: number
+      options: Array<{ price: number; type: 'PerDay' | 'OneTime' }>
+    }
+    const base = data.pricePerDay * data.days
+    const optionsTotal = data.options.reduce((sum, option) => {
+      return sum + option.price * (option.type === 'PerDay' ? data.days : 1)
+    }, 0)
+    const subtotal = base + optionsTotal
+    const tax = Math.floor(subtotal * 0.1)
+    const total = subtotal + tax
+    setOrderSummary({
+      vehicleName: data.vehicleName,
+      startDate: data.startDate,
+      endDate: data.endDate,
+      days: data.days,
+      subtotal,
+      tax,
+      total,
+      pickupLocation: data.location,
+    })
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
 
+    if (!orderSummary) return
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem(
+        'rentalOrder',
+        JSON.stringify({
+          vehicleName: orderSummary.vehicleName,
+          startDate: orderSummary.startDate,
+          endDate: orderSummary.endDate,
+          pickupLocation: orderSummary.pickupLocation,
+          total: orderSummary.total,
+        })
+      )
+    }
     // Mock payment processing
     setTimeout(() => {
       router.push('/rental/complete')
@@ -186,36 +230,44 @@ export default function CheckoutPage() {
                   ご注文内容
                 </h3>
 
-                <div className="space-y-4 mb-6 pb-6 border-b border-border">
-                  <div>
-                    <p className="font-medium text-foreground mb-1">
-                      {orderSummary.vehicleName}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {orderSummary.startDate} 〜 {orderSummary.endDate}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {orderSummary.days}日間
-                    </p>
+                {orderSummary ? (
+                  <div className="space-y-4 mb-6 pb-6 border-b border-border">
+                    <div>
+                      <p className="font-medium text-foreground mb-1">
+                        {orderSummary.vehicleName}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {orderSummary.startDate} 〜 {orderSummary.endDate}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {orderSummary.days}日間
+                      </p>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="rounded-lg border border-dashed border-border p-4 text-center text-muted-foreground mb-6">
+                    予約情報がありません。
+                  </div>
+                )}
 
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">小計</span>
-                    <span className="font-medium">{formatPrice(orderSummary.subtotal)}</span>
+                {orderSummary && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">小計</span>
+                      <span className="font-medium">{formatPrice(orderSummary.subtotal)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">消費税</span>
+                      <span className="font-medium">{formatPrice(orderSummary.tax)}</span>
+                    </div>
+                    <div className="pt-3 border-t border-border flex items-center justify-between">
+                      <span className="text-lg font-semibold">合計</span>
+                      <span className="text-2xl font-bold text-primary">
+                        {formatPrice(orderSummary.total)}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">消費税</span>
-                    <span className="font-medium">{formatPrice(orderSummary.tax)}</span>
-                  </div>
-                  <div className="pt-3 border-t border-border flex items-center justify-between">
-                    <span className="text-lg font-semibold">合計</span>
-                    <span className="text-2xl font-bold text-primary">
-                      {formatPrice(orderSummary.total)}
-                    </span>
-                  </div>
-                </div>
+                )}
               </div>
             </div>
           </div>
