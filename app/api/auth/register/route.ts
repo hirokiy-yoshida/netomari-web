@@ -3,19 +3,41 @@ import bcrypt from 'bcryptjs'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 
-const registerSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-  firstName: z.string().min(1),
-  lastName: z.string().min(1),
-  phoneNumber: z.string().optional().nullable(),
-  dateOfBirth: z.string().optional().nullable(),
-  postalCode: z.string().optional().nullable(),
-  prefecture: z.string().optional().nullable(),
-  city: z.string().optional().nullable(),
-  address: z.string().optional().nullable(),
-  building: z.string().optional().nullable(),
-})
+const optionalTrimmed = z.preprocess((value) => {
+  if (typeof value !== 'string') return value
+  const trimmed = value.trim()
+  return trimmed === '' ? null : trimmed
+}, z.string().optional().nullable())
+
+const registerSchema = z
+  .object({
+    email: z.string().trim().email(),
+    password: z
+      .string()
+      .min(8)
+      .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/, {
+        message: 'パスワードは英字の大文字・小文字、数字、記号を含めてください。',
+      }),
+    firstName: z.string().trim().min(1),
+    lastName: z.string().trim().min(1),
+    phoneNumber: optionalTrimmed.refine((value) => !value || /^[0-9-]+$/.test(value)),
+    dateOfBirth: optionalTrimmed,
+    postalCode: optionalTrimmed.refine((value) => !value || /^\d{3}-?\d{4}$/.test(value)),
+    prefecture: optionalTrimmed,
+    city: optionalTrimmed,
+    address: optionalTrimmed,
+    building: optionalTrimmed,
+  })
+  .superRefine((data, ctx) => {
+    if (data.postalCode) {
+      if (!data.prefecture || !data.city || !data.address) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: '住所（都道府県・市区町村・番地）は必須です。',
+        })
+      }
+    }
+  })
 
 const SESSION_COOKIE = 'netomari_session'
 const SESSION_DAYS = 30
@@ -96,7 +118,8 @@ export async function POST(request: Request) {
     return response
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: '入力内容が不正です。' }, { status: 400 })
+      const message = error.errors?.[0]?.message ?? '入力内容が不正です。'
+      return NextResponse.json({ error: message }, { status: 400 })
     }
 
     return NextResponse.json({ error: '登録に失敗しました。' }, { status: 500 })

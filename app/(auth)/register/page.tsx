@@ -6,7 +6,7 @@ import { register } from '@/lib/auth'
 import { Header } from '@/components/header'
 import { Footer } from '@/components/footer'
 import { Button } from '@/components/ui/button'
-import { User, Mail, Lock, Phone, MapPin, Calendar, AlertCircle } from 'lucide-react'
+import { User, Mail, Lock, Phone, MapPin, Calendar, AlertCircle, Check, X, Eye, EyeOff } from 'lucide-react'
 import Link from 'next/link'
 
 const PREFECTURES = [
@@ -41,42 +41,175 @@ export default function RegisterPage() {
   
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [addressLoading, setAddressLoading] = useState(false)
+  const [addressError, setAddressError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [showPassword, setShowPassword] = useState(false)
+  const [showPasswordConfirm, setShowPasswordConfirm] = useState(false)
+  const [isSuccessOpen, setIsSuccessOpen] = useState(false)
+
+  const postalCodePattern = /^\d{3}-?\d{4}$/
+  const phonePattern = /^[0-9-]+$/
+  const passwordPattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/
+  const passwordChecks = {
+    minLength: formData.password.length >= 8,
+    hasLower: /[a-z]/.test(formData.password),
+    hasUpper: /[A-Z]/.test(formData.password),
+    hasNumber: /\d/.test(formData.password),
+    hasSymbol: /[^A-Za-z0-9]/.test(formData.password),
+  }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { name, value } = e.target
     setFormData(prev => ({
       ...prev,
-      [e.target.name]: e.target.value
+      [name]: value
     }))
+    if (fieldErrors[name]) {
+      setFieldErrors(prev => {
+        const next = { ...prev }
+        delete next[name]
+        return next
+      })
+    }
+  }
+
+  const normalizePostalCode = (value: string) => value.replace(/[^\d]/g, '')
+
+  const handlePostalLookup = async () => {
+    const zip = normalizePostalCode(formData.postalCode)
+    if (zip.length !== 7) return
+    setAddressError('')
+    setAddressLoading(true)
+
+    try {
+      const response = await fetch(`https://zipcloud.ibsnet.co.jp/api/search?zipcode=${zip}`)
+      const data = await response.json().catch(() => ({}))
+      if (data?.status !== 200 || !data?.results?.length) {
+        setAddressError('住所が見つかりませんでした。')
+        return
+      }
+      const result = data.results[0]
+      setFormData(prev => ({
+        ...prev,
+        prefecture: result.address1 ?? prev.prefecture,
+        city: `${result.address2 ?? ''}${result.address3 ?? ''}` || prev.city,
+        address: prev.address || '',
+      }))
+    } catch {
+      setAddressError('住所の自動入力に失敗しました。')
+    } finally {
+      setAddressLoading(false)
+    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    setFieldErrors({})
 
-    // Validation
-    if (formData.password !== formData.passwordConfirm) {
-      setError('パスワードが一致しません')
+    const normalized = {
+      ...formData,
+      firstName: formData.firstName.trim(),
+      lastName: formData.lastName.trim(),
+      email: formData.email.trim(),
+      postalCode: formData.postalCode.trim(),
+      prefecture: formData.prefecture.trim(),
+      city: formData.city.trim(),
+      address: formData.address.trim(),
+      building: formData.building.trim(),
+      phoneNumber: formData.phoneNumber.trim(),
+    }
+
+    if (!normalized.lastName) {
+      setFieldErrors(prev => ({ ...prev, lastName: '姓は必須です' }))
       return
     }
 
-    if (formData.password.length < 6) {
-      setError('パスワードは6文字以上で入力してください')
+    if (!normalized.firstName) {
+      setFieldErrors(prev => ({ ...prev, firstName: '名は必須です' }))
+      return
+    }
+
+    if (!normalized.email) {
+      setFieldErrors(prev => ({ ...prev, email: 'メールアドレスは必須です' }))
+      return
+    }
+
+    // Validation
+    if (normalized.password !== normalized.passwordConfirm) {
+      setFieldErrors(prev => ({ ...prev, passwordConfirm: 'パスワードが一致しません' }))
+      return
+    }
+
+    if (!passwordPattern.test(normalized.password)) {
+      setFieldErrors(prev => ({
+        ...prev,
+        password: 'パスワードは英字の大文字・小文字、数字、記号を含む8文字以上で入力してください',
+      }))
+      return
+    }
+
+    if (!normalized.dateOfBirth) {
+      setFieldErrors(prev => ({ ...prev, dateOfBirth: '生年月日は必須です' }))
+      return
+    }
+
+    if (!normalized.phoneNumber) {
+      setFieldErrors(prev => ({ ...prev, phoneNumber: '電話番号は必須です' }))
+      return
+    }
+
+    if (!postalCodePattern.test(normalized.postalCode)) {
+      setFieldErrors(prev => ({
+        ...prev,
+        postalCode: '郵便番号は「123-4567」形式で入力してください',
+      }))
+      return
+    }
+
+    if (!phonePattern.test(normalized.phoneNumber)) {
+      setFieldErrors(prev => ({
+        ...prev,
+        phoneNumber: '電話番号は数字とハイフンのみで入力してください',
+      }))
+      return
+    }
+
+    if (addressError) {
+      setFieldErrors(prev => ({
+        ...prev,
+        postalCode: '住所の自動取得に失敗しました。住所を入力してください',
+      }))
+      return
+    }
+
+    if (!normalized.prefecture || !normalized.city || !normalized.address) {
+      setFieldErrors(prev => ({
+        ...prev,
+        prefecture: normalized.prefecture ? '' : '都道府県は必須です',
+        city: normalized.city ? '' : '市区町村は必須です',
+        address: normalized.address ? '' : '番地は必須です',
+      }))
       return
     }
 
     setLoading(true)
 
     try {
-      const { passwordConfirm, ...userData } = formData
+      const userData = { ...normalized }
+      delete (userData as { passwordConfirm?: string }).passwordConfirm
+      if (!userData.building) {
+        userData.building = ''
+      }
       const { user, error: authError } = await register(userData)
       
       if (user) {
-        // Redirect to mypage after successful registration
-        router.push('/mypage')
+        setIsSuccessOpen(true)
       } else {
         setError(authError ?? '登録に失敗しました。もう一度お試しください')
       }
-    } catch (err) {
+    } catch {
       setError('登録に失敗しました。もう一度お試しください')
     } finally {
       setLoading(false)
@@ -87,7 +220,7 @@ export default function RegisterPage() {
     <main className="min-h-screen flex flex-col">
       <Header />
       
-      <div className="flex-1 bg-gradient-to-br from-primary/5 via-background to-primary/10 pt-24 pb-16">
+      <div className="flex-1 bg-linear-to-br from-primary/5 via-background to-primary/10 pt-24 pb-16">
         <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Header */}
           <div className="text-center mb-8">
@@ -103,12 +236,12 @@ export default function RegisterPage() {
           <div className="bg-card rounded-xl p-8 border border-border shadow-lg">
             {error && (
               <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+                <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
                 <p className="text-sm text-red-800">{error}</p>
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form onSubmit={handleSubmit} noValidate className="space-y-6">
               {/* Name */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -127,6 +260,9 @@ export default function RegisterPage() {
                       placeholder="山田"
                     />
                   </div>
+                  {fieldErrors.lastName && (
+                    <p className="mt-2 text-xs text-red-600">{fieldErrors.lastName}</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-2">
@@ -141,6 +277,9 @@ export default function RegisterPage() {
                     className="w-full px-4 py-3 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                     placeholder="太郎"
                   />
+                  {fieldErrors.firstName && (
+                    <p className="mt-2 text-xs text-red-600">{fieldErrors.firstName}</p>
+                  )}
                 </div>
               </div>
 
@@ -161,6 +300,9 @@ export default function RegisterPage() {
                     placeholder="example@email.com"
                   />
                 </div>
+                {fieldErrors.email && (
+                  <p className="mt-2 text-xs text-red-600">{fieldErrors.email}</p>
+                )}
               </div>
 
               {/* Password */}
@@ -172,16 +314,47 @@ export default function RegisterPage() {
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                     <input
-                      type="password"
+                      type={showPassword ? 'text' : 'password'}
                       name="password"
                       required
-                      minLength={6}
                       value={formData.password}
                       onChange={handleChange}
-                      className="w-full pl-10 pr-4 py-3 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                      placeholder="6文字以上"
+                      className="w-full pl-10 pr-12 py-3 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                      placeholder="英大文字・小文字・数字・記号を含む8文字以上"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
+                  <div className="mt-3 space-y-1 text-xs">
+                    <p className={passwordChecks.minLength ? 'text-green-600' : 'text-muted-foreground'}>
+                      {passwordChecks.minLength ? <Check className="inline h-3 w-3 mr-1" /> : <X className="inline h-3 w-3 mr-1" />}
+                      8文字以上
+                    </p>
+                    <p className={passwordChecks.hasLower ? 'text-green-600' : 'text-muted-foreground'}>
+                      {passwordChecks.hasLower ? <Check className="inline h-3 w-3 mr-1" /> : <X className="inline h-3 w-3 mr-1" />}
+                      英字（小文字）
+                    </p>
+                    <p className={passwordChecks.hasUpper ? 'text-green-600' : 'text-muted-foreground'}>
+                      {passwordChecks.hasUpper ? <Check className="inline h-3 w-3 mr-1" /> : <X className="inline h-3 w-3 mr-1" />}
+                      英字（大文字）
+                    </p>
+                    <p className={passwordChecks.hasNumber ? 'text-green-600' : 'text-muted-foreground'}>
+                      {passwordChecks.hasNumber ? <Check className="inline h-3 w-3 mr-1" /> : <X className="inline h-3 w-3 mr-1" />}
+                      数字
+                    </p>
+                    <p className={passwordChecks.hasSymbol ? 'text-green-600' : 'text-muted-foreground'}>
+                      {passwordChecks.hasSymbol ? <Check className="inline h-3 w-3 mr-1" /> : <X className="inline h-3 w-3 mr-1" />}
+                      記号（例: ! ? #）
+                    </p>
+                  </div>
+                  {fieldErrors.password && (
+                    <p className="mt-2 text-xs text-red-600">{fieldErrors.password}</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-foreground mb-2">
@@ -190,16 +363,29 @@ export default function RegisterPage() {
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                     <input
-                      type="password"
+                      type={showPasswordConfirm ? 'text' : 'password'}
                       name="passwordConfirm"
                       required
-                      minLength={6}
                       value={formData.passwordConfirm}
                       onChange={handleChange}
-                      className="w-full pl-10 pr-4 py-3 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                      className="w-full pl-10 pr-12 py-3 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                       placeholder="再入力"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPasswordConfirm((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showPasswordConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
                   </div>
+                  {formData.passwordConfirm.length > 0 &&
+                    formData.password !== formData.passwordConfirm && (
+                      <p className="mt-2 text-xs text-red-600">パスワードが一致しません</p>
+                    )}
+                  {fieldErrors.passwordConfirm && (
+                    <p className="mt-2 text-xs text-red-600">{fieldErrors.passwordConfirm}</p>
+                  )}
                 </div>
               </div>
 
@@ -219,6 +405,9 @@ export default function RegisterPage() {
                     className="w-full pl-10 pr-4 py-3 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
+                {fieldErrors.dateOfBirth && (
+                  <p className="mt-2 text-xs text-red-600">{fieldErrors.dateOfBirth}</p>
+                )}
               </div>
 
               {/* Phone Number */}
@@ -238,6 +427,9 @@ export default function RegisterPage() {
                     placeholder="090-1234-5678"
                   />
                 </div>
+                {fieldErrors.phoneNumber && (
+                  <p className="mt-2 text-xs text-red-600">{fieldErrors.phoneNumber}</p>
+                )}
               </div>
 
               {/* Address */}
@@ -260,6 +452,29 @@ export default function RegisterPage() {
                     className="w-full px-4 py-3 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                     placeholder="123-4567"
                   />
+                  <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handlePostalLookup}
+                      disabled={addressLoading}
+                    >
+                      {addressLoading ? '取得中...' : '住所を取得'}
+                    </Button>
+                    <span className="text-xs text-muted-foreground">
+                      郵便番号はハイフンなしでもOKです
+                    </span>
+                  </div>
+                  {addressLoading && (
+                    <p className="mt-2 text-xs text-muted-foreground">住所を取得中...</p>
+                  )}
+                  {addressError && (
+                    <p className="mt-2 text-xs text-red-600">{addressError}</p>
+                  )}
+                  {fieldErrors.postalCode && (
+                    <p className="mt-2 text-xs text-red-600">{fieldErrors.postalCode}</p>
+                  )}
                 </div>
 
                 <div>
@@ -278,6 +493,9 @@ export default function RegisterPage() {
                       <option key={pref} value={pref}>{pref}</option>
                     ))}
                   </select>
+                  {fieldErrors.prefecture && fieldErrors.prefecture !== '' && (
+                    <p className="mt-2 text-xs text-red-600">{fieldErrors.prefecture}</p>
+                  )}
                 </div>
 
                 <div>
@@ -293,6 +511,9 @@ export default function RegisterPage() {
                     className="w-full px-4 py-3 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                     placeholder="渋谷区"
                   />
+                  {fieldErrors.city && fieldErrors.city !== '' && (
+                    <p className="mt-2 text-xs text-red-600">{fieldErrors.city}</p>
+                  )}
                 </div>
 
                 <div>
@@ -308,6 +529,9 @@ export default function RegisterPage() {
                     className="w-full px-4 py-3 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                     placeholder="○○1-2-3"
                   />
+                  {fieldErrors.address && fieldErrors.address !== '' && (
+                    <p className="mt-2 text-xs text-red-600">{fieldErrors.address}</p>
+                  )}
                 </div>
 
                 <div>
@@ -367,6 +591,28 @@ export default function RegisterPage() {
       </div>
 
       <Footer />
+
+      {isSuccessOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+          <div className="w-full max-w-lg rounded-2xl bg-card p-6 shadow-xl">
+            <h2 className="text-xl font-semibold text-foreground">登録ありがとうございました。</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              登録内容をご確認ください。マイページへ遷移します。
+            </p>
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button variant="outline" onClick={() => setIsSuccessOpen(false)}>
+                閉じる
+              </Button>
+              <Button
+                className="bg-primary hover:bg-primary/90"
+                onClick={() => router.push('/mypage')}
+              >
+                マイページへ
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

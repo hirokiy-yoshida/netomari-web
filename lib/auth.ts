@@ -20,11 +20,22 @@ export interface AuthResult {
 }
 
 async function handleAuthResponse(response: Response): Promise<AuthResult> {
-  const data = await response.json().catch(() => ({}))
+  let data: any = {}
+  let rawText = ''
+  try {
+    data = await response.clone().json()
+  } catch {
+    rawText = await response.text().catch(() => '')
+  }
+
   if (!response.ok) {
+    const errorMessage =
+      data?.error ??
+      (rawText ? rawText.slice(0, 200) : '') ??
+      `認証に失敗しました。(${response.status})`
     return {
       user: null,
-      error: data?.error ?? '認証に失敗しました。',
+      error: errorMessage,
     }
   }
   return { user: data?.user ?? null }

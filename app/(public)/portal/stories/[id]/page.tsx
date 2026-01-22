@@ -1,11 +1,15 @@
-import { mockStories } from "@/lib/mock-data"
 import { notFound } from "next/navigation"
-import { Eye, Heart, MapPin, Calendar, Tag } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { MapPin, Calendar, Tag } from "lucide-react"
+import { StoryEngagement } from "@/components/community/story-engagement"
+import { StoryQa } from "@/components/community/story-qa"
+import { prisma } from "@/lib/prisma"
 
 export default async function StoryDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const story = mockStories.find((s) => s.id === id)
+  const story = await prisma.story.findFirst({
+    where: { id, status: 'Published' },
+    include: { author: true },
+  })
 
   if (!story) {
     notFound()
@@ -22,6 +26,14 @@ export default async function StoryDetailPage({ params }: { params: Promise<{ id
       
       <article className="pt-24 pb-16">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="mb-6">
+            <a
+              href="/portal/stories"
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              ← コミュニティに戻る
+            </a>
+          </div>
           {/* Header */}
           <header className="mb-8">
             <h1 className="text-4xl sm:text-5xl font-bold text-foreground mb-4">
@@ -39,25 +51,15 @@ export default async function StoryDetailPage({ params }: { params: Promise<{ id
                 <Calendar className="w-5 h-5" />
                 <span>{publishedDate}</span>
               </div>
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-1.5">
-                  <Heart className="w-5 h-5" />
-                  <span>{story.likes}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Eye className="w-5 h-5" />
-                  <span>{story.views}</span>
-                </div>
-              </div>
             </div>
 
             {/* Author */}
             <div className="flex items-center gap-3 pb-6 border-b border-border">
               <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-lg font-medium text-primary">
-                {story.author.name.charAt(0)}
+                {story.author.lastName.charAt(0)}
               </div>
               <div>
-                <p className="font-medium text-foreground">{story.author.name}</p>
+                <p className="font-medium text-foreground">{story.author.lastName}{story.author.firstName}</p>
                 <p className="text-sm text-muted-foreground">投稿者</p>
               </div>
             </div>
@@ -77,7 +79,7 @@ export default async function StoryDetailPage({ params }: { params: Promise<{ id
 
           {/* Tags */}
           <div className="flex flex-wrap gap-2 mb-8 pb-8 border-b border-border">
-            {story.tags.map((tag) => (
+            {(Array.isArray(story.tags) ? story.tags : []).map((tag) => (
               <button
                 key={tag}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors"
@@ -89,15 +91,13 @@ export default async function StoryDetailPage({ params }: { params: Promise<{ id
           </div>
 
           {/* Actions */}
-          <div className="flex items-center gap-4">
-            <Button size="lg" variant="outline" className="gap-2">
-              <Heart className="w-5 h-5" />
-              いいね
-            </Button>
-            <Button size="lg" variant="ghost">
-              シェア
-            </Button>
-          </div>
+          <StoryEngagement
+            storyId={story.id}
+            initialLikes={story.likes}
+            initialViews={story.views}
+          />
+
+          <StoryQa storyId={story.id} storyAuthorId={story.author.id} />
         </div>
       </article>
 

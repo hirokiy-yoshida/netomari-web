@@ -14,6 +14,11 @@ enum Rank {
   Platinum
 }
 
+enum NotificationType {
+  StoryQuestion
+  StoryAnswer
+}
+
 model User {
   id           String    @id @default(cuid())
   email        String    @unique
@@ -31,6 +36,14 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   sessions     Session[]
+  stories      Story[]
+  storyLikes   StoryLike[]
+  storyQuestions StoryQuestion[]
+  storyAnswers   StoryAnswer[]
+  notifications Notification[]
+  partnerFavorites PartnerFavorite[]
+  reviews      Review[]
+  reviewHelpfuls ReviewHelpful[]
 }
 
 model Session {
@@ -42,4 +55,187 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+enum StoryStatus {
+  Draft
+  Published
+  Archived
+}
+
+enum PartnerType {
+  RVPark
+  CampGround
+  ServiceStation
+  Shop
+  Other
+}
+
+enum ReviewTargetType {
+  Vehicle
+  RentalVehicle
+  Partner
+}
+
+model Story {
+  id          String      @id @default(cuid())
+  title       String
+  content     String
+  excerpt     String
+  coverImage  String?
+  location    String?
+  tags        Json
+  status      StoryStatus @default(Published)
+  likes       Int         @default(0)
+  views       Int         @default(0)
+  publishedAt DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  storyLikes StoryLike[]
+  questions  StoryQuestion[]
+  notifications Notification[]
+
+  @@index([authorId])
+  @@index([status])
+}
+
+model StoryLike {
+  storyId   String
+  userId    String
+  createdAt DateTime @default(now())
+
+  story Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([storyId, userId])
+  @@index([userId])
+}
+
+model StoryQuestion {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  storyId String
+  story   Story  @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  answers StoryAnswer[]
+  notifications Notification[]
+
+  @@index([storyId])
+  @@index([authorId])
+}
+
+model StoryAnswer {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  questionId String
+  question   StoryQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  notifications Notification[]
+
+  @@index([questionId])
+  @@index([authorId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  type      NotificationType
+  message   String
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  userId String
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  storyId    String?
+  story      Story?         @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  questionId String?
+  question   StoryQuestion? @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answerId   String?
+  answer     StoryAnswer?   @relation(fields: [answerId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([readAt])
+  @@index([storyId])
+}
+
+model Partner {
+  id           String      @id
+  name         String
+  type         PartnerType
+  description  String
+  address      String
+  location     Json
+  contact      Json
+  images       Json
+  facilities   Json
+  pricing      Json
+  rating       Float
+  reviewCount  Int
+  openingHours Json?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  favorites PartnerFavorite[]
+
+  @@index([type])
+}
+
+model PartnerFavorite {
+  partnerId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  partner Partner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([partnerId, userId])
+  @@index([userId])
+}
+
+model Review {
+  id         String           @id @default(cuid())
+  targetType ReviewTargetType
+  targetId   String
+  rating     Int
+  title      String
+  content    String
+  pros       Json
+  cons       Json
+  images     Json
+  helpful    Int              @default(0)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  helpfuls ReviewHelpful[]
+
+  @@index([targetType, targetId])
+  @@index([authorId])
+}
+
+model ReviewHelpful {
+  reviewId String
+  userId   String
+  createdAt DateTime @default(now())
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([reviewId, userId])
+  @@index([userId])
 }
