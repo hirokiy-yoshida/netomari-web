@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Header } from '@/components/header'
 import { Footer } from '@/components/footer'
 import { Button } from '@/components/ui/button'
@@ -8,6 +9,7 @@ import { CheckCircle, Calendar, MapPin, Mail } from 'lucide-react'
 import Link from 'next/link'
 
 export default function CompletePage() {
+  const searchParams = useSearchParams()
   const [orderDetails, setOrderDetails] = useState<{
     vehicleName: string
     startDate: string
@@ -27,24 +29,36 @@ export default function CompletePage() {
   const orderNumber = 'ORD-' + Math.floor(Math.random() * 1000000).toString().padStart(6, '0')
   useEffect(() => {
     if (typeof window === 'undefined') return
-    const raw = sessionStorage.getItem('rentalOrder')
-    if (!raw) return
-    const data = JSON.parse(raw) as {
-      vehicleName: string
-      startDate: string
-      endDate: string
-      pickupLocation: string
-      total: number
+    const reservationId = searchParams.get('reservationId')
+    if (!reservationId) return
+
+    const loadReservation = async () => {
+      try {
+        const response = await fetch(`/api/reservations/${reservationId}`, { cache: 'no-store' })
+        if (!response.ok) return
+        const data = await response.json()
+        const reservation = data?.reservation
+        if (!reservation) return
+        setOrderDetails({
+          vehicleName: reservation.rentalVehicle?.vehicle?.name ?? '予約内容が見つかりません',
+          startDate: reservation.startDate?.slice(0, 10) ?? '-',
+          endDate: reservation.endDate?.slice(0, 10) ?? '-',
+          pickupLocation: reservation.rentalVehicle?.location ?? '-',
+          total: reservation.total ?? 0,
+        })
+      } catch {
+        // ignore fetch errors
+      }
     }
-    setOrderDetails(data)
-    sessionStorage.removeItem('rentalOrder')
-  }, [])
+
+    loadReservation()
+  }, [searchParams])
 
   return (
     <main className="min-h-screen flex flex-col">
       <Header />
       
-      <div className="flex-1 bg-gradient-to-br from-primary/5 via-background to-primary/10 pt-24 pb-16">
+      <div className="flex-1 bg-linear-to-br from-primary/5 via-background to-primary/10 pt-24 pb-16">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Success Message */}
           <div className="text-center mb-12">
@@ -122,7 +136,7 @@ export default function CompletePage() {
 
           {/* Email Confirmation */}
           <div className="p-6 bg-blue-50 border border-blue-200 rounded-lg mb-8 flex items-start gap-3">
-            <Mail className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+            <Mail className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
             <div className="text-sm text-blue-800">
               <p className="font-medium mb-1">確認メールを送信しました</p>
               <p className="text-xs">ご登録のメールアドレスに予約内容の詳細を送信しました。メールが届かない場合は、迷惑メールフォルダをご確認ください。</p>
@@ -131,7 +145,7 @@ export default function CompletePage() {
 
           {/* Actions */}
           <div className="flex flex-col sm:flex-row gap-4">
-            <Link href="/mypage/reservations" className="flex-1">
+            <Link href="/mypage#reservations" className="flex-1">
               <Button variant="outline" className="w-full" size="lg">
                 予約一覧を見る
               </Button>

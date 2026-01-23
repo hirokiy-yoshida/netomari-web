@@ -9,6 +9,7 @@ import { getVehicleTypeLabel } from "@/lib/vehicle-types"
 import { getCurrentUser } from "@/lib/auth"
 import { Calendar, MapPin, ShieldCheck } from "lucide-react"
 import type { RentalVehicle } from "@/types"
+import type { AuthUser } from "@/lib/auth"
 
 type SelectedOption = {
   id: string
@@ -32,6 +33,8 @@ export default function RentalDetailPage() {
   const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([])
   const [error, setError] = useState("")
   const [showConfirm, setShowConfirm] = useState(false)
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
 
   useEffect(() => {
     let isActive = true
@@ -40,7 +43,10 @@ export default function RentalDetailPage() {
       setIsLoading(true)
       setLoadError("")
       try {
-        const response = await fetch(`/api/rentals/${rentalId}`, { cache: "no-store" })
+        const response = await fetch(
+          `/api/rentals/${rentalId}?start=${startDate}&end=${endDate}`,
+          { cache: "no-store" }
+        )
         if (!response.ok) {
           const data = await response.json().catch(() => ({}))
           if (isActive) {
@@ -68,12 +74,45 @@ export default function RentalDetailPage() {
     return () => {
       isActive = false
     }
-  }, [rentalId])
+  }, [rentalId, startDate, endDate])
+
+  useEffect(() => {
+    let isActive = true
+    const loadUser = async () => {
+      const user = await getCurrentUser()
+      if (isActive) {
+        setIsLoggedIn(Boolean(user))
+        setCurrentUser(user)
+      }
+    }
+    loadUser()
+    return () => {
+      isActive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isLoggedIn && showConfirm) {
+      setShowConfirm(false)
+    }
+  }, [isLoggedIn, showConfirm])
 
   const selectedOptions = useMemo<SelectedOption[]>(() => {
     if (!rental) return []
     return rental.options.filter((option) => selectedOptionIds.includes(option.id))
   }, [rental, selectedOptionIds])
+
+  const vehicleOptions = useMemo(() => {
+    return rental?.options.filter((option) => option.category === "Vehicle") ?? []
+  }, [rental])
+
+  const gearOptions = useMemo(() => {
+    return rental?.options.filter((option) => option.category === "Gear") ?? []
+  }, [rental])
+
+  const activityOptions = useMemo(() => {
+    return rental?.options.filter((option) => option.category === "Activity") ?? []
+  }, [rental])
 
   const todayIso = useMemo(() => {
     const today = new Date()
@@ -116,9 +155,6 @@ export default function RentalDetailPage() {
     return diff > 0 ? diff : 0
   }
 
-  const days = calculateDays()
-  const canReserve = rental.status === "Available" && days > 0 && getReservationMessage() === ""
-
   const getReservationMessage = () => {
     if (!startDate || !endDate) return "利用開始日と終了日を選択してください。"
     const start = new Date(startDate)
@@ -155,6 +191,11 @@ export default function RentalDetailPage() {
     return ""
   }
 
+  const days = calculateDays()
+  const canReserveWithoutLogin =
+    rental.status === "Available" && days > 0 && getReservationMessage() === ""
+  const canReserve = canReserveWithoutLogin && isLoggedIn
+
   const baseTotal = days > 0 ? rental.pricePerDay * days : 0
   const optionsTotal = selectedOptions.reduce((sum, option) => {
     return sum + option.price * (option.type === "PerDay" ? days : 1)
@@ -167,14 +208,25 @@ export default function RentalDetailPage() {
     )
   }
 
-  const handleAddToCart = async () => {
-    setError("")
+  const ensureLoggedIn = async () => {
     const user = await getCurrentUser()
     if (!user) {
+      setIsLoggedIn(false)
+      setCurrentUser(null)
+      setError("ログイン後に予約できます。")
       const redirect = `/rental/${rental.id}?start=${startDate}&end=${endDate}`
       router.push(`/login?redirect=${encodeURIComponent(redirect)}`)
-      return
+      return null
     }
+    setIsLoggedIn(true)
+    setCurrentUser(user)
+    return user
+  }
+
+  const handleAddToCart = async () => {
+    setError("")
+    const user = await ensureLoggedIn()
+    if (!user) return
     if (!startDate || !endDate || days <= 0) {
       setError("利用開始日と終了日を正しく入力してください。")
       return
@@ -279,29 +331,76 @@ export default function RentalDetailPage() {
 
               <div className="bg-card rounded-2xl border border-border p-6">
                 <h2 className="text-xl font-semibold text-foreground mb-4">オプション</h2>
-                <div className="space-y-3">
-                  {rental.options.map((option) => (
-                    <label
-                      key={option.id}
-                      className="flex items-start justify-between gap-3 rounded-lg border border-border p-3 hover:border-primary/40 transition-colors"
-                    >
-                      <div>
-                        <p className="text-sm font-medium text-foreground">{option.name}</p>
-                        <p className="text-xs text-muted-foreground">{option.description}</p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="text-sm text-muted-foreground">
-                          {formatPrice(option.price)}
-                          {option.type === "PerDay" ? "/日" : ""}
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={selectedOptionIds.includes(option.id)}
-                          onChange={() => toggleOption(option.id)}
-                        />
-                      </div>
-                    </label>
-                  ))}
+                <div className="space-y-6">
+                  <div className="space-y-3">
+                    <p className="text-sm font-semibold text-foreground">車両オプション</p>
+                    {vehicleOptions.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">車両オプションはありません。</p>
+                    ) : (
+                      vehicleOptions.map((option) => (
+                        <label
+                          key={option.id}
+                          className="flex items-start justify-between gap-3 rounded-lg border border-border p-3 hover:border-primary/40 transition-colors"
+                        >
+                          <div>
+                            <p className="text-sm font-medium text-foreground">{option.name}</p>
+                            <p className="text-xs text-muted-foreground">{option.description}</p>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="text-sm text-muted-foreground">
+                              {formatPrice(option.price)}
+                              {option.type === "PerDay" ? "/日" : ""}
+                            </span>
+                            <input
+                              type="checkbox"
+                              checked={selectedOptionIds.includes(option.id)}
+                              onChange={() => toggleOption(option.id)}
+                            />
+                          </div>
+                        </label>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    <p className="text-sm font-semibold text-foreground">ギア追加</p>
+                    {gearOptions.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">ギアの追加はありません。</p>
+                    ) : (
+                      gearOptions.map((option) => (
+                        <label
+                          key={option.id}
+                          className="flex items-start justify-between gap-3 rounded-lg border border-border p-3 hover:border-primary/40 transition-colors"
+                        >
+                          <div>
+                            <p className="text-sm font-medium text-foreground">{option.name}</p>
+                            <p className="text-xs text-muted-foreground">{option.description}</p>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="text-sm text-muted-foreground">
+                              {formatPrice(option.price)}
+                              {option.type === "PerDay" ? "/日" : ""}
+                            </span>
+                            <input
+                              type="checkbox"
+                              checked={selectedOptionIds.includes(option.id)}
+                              onChange={() => toggleOption(option.id)}
+                            />
+                          </div>
+                        </label>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-dashed border-border px-4 py-3 text-sm">
+                    <p className="font-medium text-foreground">アクティビティ</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      アクティビティの選択は次へで行えます。
+                    </p>
+                    {activityOptions.length === 0 ? (
+                      <p className="text-xs text-muted-foreground mt-2">選択できるアクティビティはありません。</p>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </div>
@@ -332,8 +431,13 @@ export default function RentalDetailPage() {
 
                 <Button
                   className="w-full mt-4 bg-primary hover:bg-primary/90"
-                  onClick={() => {
-                    if (!canReserve) {
+                  onClick={async () => {
+                    const user = await ensureLoggedIn()
+                    if (!user) {
+                      setShowConfirm(false)
+                      return
+                    }
+                    if (!canReserveWithoutLogin) {
                       setError("利用開始日と終了日を選択してください。")
                       return
                     }
@@ -343,11 +447,15 @@ export default function RentalDetailPage() {
                 >
                   {canReserve ? "予約する" : "予約できません"}
                 </Button>
-                {!startDate || !endDate ? (
+                {!isLoggedIn ? (
+                  <p className="mt-2 text-xs text-muted-foreground text-center">
+                    ログイン後に予約できます。
+                  </p>
+                ) : !startDate || !endDate ? (
                   <p className="mt-2 text-xs text-muted-foreground text-center">
                     日付を選択すると予約できます。
                   </p>
-                ) : !canReserve ? (
+                ) : !canReserveWithoutLogin ? (
                   <p className="mt-2 text-xs text-muted-foreground text-center">
                     {getReservationMessage()}
                   </p>
@@ -370,24 +478,83 @@ export default function RentalDetailPage() {
 
       <Footer />
 
-      {showConfirm && (
+      {showConfirm && isLoggedIn && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-xl">
-            <h2 className="text-lg font-semibold text-foreground mb-4">選択内容の確認</h2>
-            <div className="space-y-2 text-sm text-muted-foreground">
+          <div className="w-full max-w-2xl rounded-2xl bg-card p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-foreground mb-6">選択内容の確認</h2>
+            <div className="grid gap-6 text-sm">
               <div>
-                <span className="text-foreground font-medium">車両:</span> {vehicle.name}
+                <h3 className="text-sm font-semibold text-foreground mb-3">お客様情報</h3>
+                <div className="space-y-2 text-muted-foreground">
+                  <div>
+                    <span className="text-foreground font-medium">氏名:</span>{" "}
+                    {currentUser ? `${currentUser.lastName} ${currentUser.firstName}` : "-"}
+                  </div>
+                  <div>
+                    <span className="text-foreground font-medium">メール:</span>{" "}
+                    {currentUser?.email ?? "-"}
+                  </div>
+                  <div>
+                    <span className="text-foreground font-medium">連絡先:</span>{" "}
+                    {currentUser?.phoneNumber ?? "-"}
+                  </div>
+                  <div>
+                    <span className="text-foreground font-medium">住所:</span>{" "}
+                    {currentUser?.prefecture
+                      ? `${currentUser.prefecture}${currentUser.city ?? ""}${currentUser.address ?? ""}${currentUser.building ?? ""}`
+                      : "-"}
+                  </div>
+                </div>
               </div>
+
               <div>
-                <span className="text-foreground font-medium">期間:</span>{" "}
-                {startDate || "未選択"} 〜 {endDate || "未選択"}
+                <h3 className="text-sm font-semibold text-foreground mb-3">予約内容</h3>
+                <div className="space-y-2 text-muted-foreground">
+                  <div>
+                    <span className="text-foreground font-medium">車両:</span> {vehicle.name}
+                  </div>
+                  <div>
+                    <span className="text-foreground font-medium">受取場所:</span> {rental.location}
+                  </div>
+                  <div>
+                    <span className="text-foreground font-medium">期間:</span>{" "}
+                    {startDate || "未選択"} 〜 {endDate || "未選択"}
+                  </div>
+                  <div>
+                    <span className="text-foreground font-medium">日数:</span> {days || 0}日
+                  </div>
+                  <div>
+                    <span className="text-foreground font-medium">基本料金:</span>{" "}
+                    {formatPrice(baseTotal)}
+                  </div>
+                  <div>
+                    <span className="text-foreground font-medium">オプション:</span>{" "}
+                    {formatPrice(optionsTotal)}
+                  </div>
+                  <div>
+                    <span className="text-foreground font-medium">合計:</span>{" "}
+                    {formatPrice(total)}
+                  </div>
+                </div>
               </div>
+
               <div>
-                <span className="text-foreground font-medium">日数:</span> {days || 0}日
-              </div>
-              <div>
-                <span className="text-foreground font-medium">合計:</span>{" "}
-                {formatPrice(total)}
+                <h3 className="text-sm font-semibold text-foreground mb-3">選択オプション</h3>
+                {selectedOptions.length === 0 ? (
+                  <p className="text-muted-foreground">選択なし</p>
+                ) : (
+                  <ul className="space-y-2 text-muted-foreground">
+                    {selectedOptions.map((option) => (
+                      <li key={option.id} className="flex justify-between">
+                        <span>
+                          {option.name}
+                          {option.type === "PerDay" ? "（日額）" : "（1回）"}
+                        </span>
+                        <span>{formatPrice(option.price)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">

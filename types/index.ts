@@ -46,6 +46,8 @@ export interface RentalOption {
     price: number
     type: 'PerDay' | 'OneTime'
     category: 'Vehicle' | 'Gear' | 'Activity'
+    startDate?: string // Activity開催開始日 (YYYY-MM-DD)
+    endDate?: string // Activity開催終了日 (YYYY-MM-DD)
     unit?: string // e.g., '個', '人', '台'
     stock?: number // 在庫数（ギア・アクティビティ用）
 }
@@ -59,6 +61,8 @@ export interface Activity {
     duration: string // e.g., '2時間', '半日', '1日'
     location: string
     provider: string
+    startDate?: string // 開催開始日
+    endDate?: string // 開催終了日
     minParticipants?: number
     maxParticipants?: number
     images: string[]
@@ -93,7 +97,7 @@ export interface GearSelection {
 export interface ActivitySelection {
     activityId: string
     participants: number
-    date: string // 参加日（必須：レンタル期間内である必要がある）
+    dates: string[] // 参加日（必須：レンタル期間内である必要がある）
     pricePerPerson: number
 }
 

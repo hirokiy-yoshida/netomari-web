@@ -9,3 +9,9 @@ export async function getRentals() {
 export async function getRentalById(id: string) {
   return prisma.rentalVehicle.findUnique({ where: { id } })
 }
+
+export async function getActivities() {
+  return prisma.activity.findMany({
+    orderBy: { startDate: "asc" },
+  })
+}

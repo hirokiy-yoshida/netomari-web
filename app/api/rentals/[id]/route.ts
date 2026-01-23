@@ -1,16 +1,62 @@
 import { NextResponse } from "next/server"
-import { getRentalById } from "@/lib/rentals"
+import { getActivities, getRentalById } from "@/lib/rentals"
+
+const toDate = (value?: string) => {
+  if (!value) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+const hasDateOverlap = (range: [Date, Date], activity: { startDate: Date | null; endDate: Date | null }) => {
+  const [start, end] = range
+  const activityStart = activity.startDate ?? start
+  const activityEnd = activity.endDate ?? end
+  return activityStart.getTime() <= end.getTime() && activityEnd.getTime() >= start.getTime()
+}
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params
-    const rental = await getRentalById(id)
+    const [rental, activities] = await Promise.all([
+      getRentalById(id),
+      getActivities(),
+    ])
     if (!rental) {
       return NextResponse.json({ error: "レンタル車両が見つかりません。" }, { status: 404 })
     }
+
+    const url = new URL(request.url)
+    const startParam = url.searchParams.get("start") ?? undefined
+    const endParam = url.searchParams.get("end") ?? undefined
+    const startDate = toDate(startParam)
+    const endDate = toDate(endParam)
+    const rentalRange = startDate && endDate && endDate.getTime() >= startDate.getTime()
+      ? ([startDate, endDate] as [Date, Date])
+      : null
+
+    const rentalOptions = Array.isArray(rental.options) ? rental.options : []
+    const nonActivityOptions = rentalOptions.filter((option: any) => option?.category !== "Activity")
+    const activityOptions = activities
+      .filter((activity) => {
+        if (!rentalRange) return true
+        return hasDateOverlap(rentalRange, {
+          startDate: activity.startDate,
+          endDate: activity.endDate,
+        })
+      })
+      .map((activity) => ({
+        id: activity.id,
+        name: activity.name,
+        description: activity.description,
+        price: activity.price,
+        type: "OneTime",
+        category: "Activity",
+        startDate: activity.startDate ? activity.startDate.toISOString().slice(0, 10) : undefined,
+        endDate: activity.endDate ? activity.endDate.toISOString().slice(0, 10) : undefined,
+      }))
 
     return NextResponse.json({
       rental: {
@@ -22,7 +68,7 @@ export async function GET(
         unavailableDates: Array.isArray(rental.unavailableDates) ? rental.unavailableDates : [],
         maintenanceDates: Array.isArray(rental.maintenanceDates) ? rental.maintenanceDates : [],
         status: rental.status,
-        options: Array.isArray(rental.options) ? rental.options : [],
+        options: [...nonActivityOptions, ...activityOptions],
       },
     })
   } catch (error) {

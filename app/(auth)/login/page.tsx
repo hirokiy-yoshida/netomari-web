@@ -45,7 +45,7 @@ function LoginForm() {
     <main className="min-h-screen flex flex-col">
       <Header />
       
-      <div className="flex-1 bg-gradient-to-br from-primary/5 via-background to-primary/10 pt-24 pb-16">
+      <div className="flex-1 bg-linear-to-br from-primary/5 via-background to-primary/10 pt-24 pb-16">
         <div className="max-w-md mx-auto px-4 sm:px-6 lg:px-8">
           {/* Header */}
           <div className="text-center mb-8">
@@ -61,7 +61,7 @@ function LoginForm() {
           <div className="bg-card rounded-xl p-8 border border-border shadow-lg">
             {error && (
               <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+                <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
                 <p className="text-sm text-red-800">{error}</p>
               </div>
             )}
@@ -93,11 +93,11 @@ function LoginForm() {
                   <input
                     type="password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full pl-10 pr-4 py-3 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    placeholder="6文字以上"
+                    placeholder="8文字以上"
                   />
                 </div>
               </div>
@@ -111,7 +111,7 @@ function LoginForm() {
                   <span className="text-muted-foreground">ログイン状態を保持</span>
                 </label>
                 <Link
-                  href="/auth/forgot-password"
+                  href="/forgot-password"
                   className="text-primary hover:text-primary/80 transition-colors"
                 >
                   パスワードを忘れた
@@ -143,7 +143,7 @@ function LoginForm() {
           {/* Test Accounts Info */}
           <div className="mt-6 p-4 bg-muted/50 rounded-lg">
             <p className="text-xs text-muted-foreground text-center">
-              <strong>テスト用：</strong> 任意のメールアドレスとパスワード（6文字以上）でログインできます
+              <strong>テスト用：</strong> 任意のメールアドレスとパスワード（8文字以上）でログインできます
             </p>
           </div>
         </div>

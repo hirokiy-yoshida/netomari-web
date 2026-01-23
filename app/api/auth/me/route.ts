@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   const sessionId = match?.[1]
 
   if (!sessionId) {
-    return NextResponse.json({ user: null }, { status: 401 })
+    return NextResponse.json({ user: null }, { status: 200 })
   }
 
   const session = await prisma.session.findUnique({
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     if (session) {
       await prisma.session.delete({ where: { id: session.id } })
     }
-    return NextResponse.json({ user: null }, { status: 401 })
+    return NextResponse.json({ user: null }, { status: 200 })
   }
 
   const user = session.user

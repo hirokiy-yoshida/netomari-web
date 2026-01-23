@@ -55,6 +55,17 @@ type NotificationItem = {
   readAt: string | null
 }
 
+type ReservationItem = {
+  id: string
+  vehicleName: string
+  startDate: string
+  endDate: string
+  pickupLocation: string
+  total: number
+  createdAt: string
+  status: 'Pending' | 'Confirmed' | 'Cancelled' | 'Completed'
+}
+
 export default function MyPage() {
   const router = useRouter()
   const [profile, setProfile] = useState(emptyProfile)
@@ -69,6 +80,11 @@ export default function MyPage() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [isNotificationsLoading, setIsNotificationsLoading] = useState(false)
   const [notificationMessage, setNotificationMessage] = useState('')
+  const [reservations, setReservations] = useState<ReservationItem[]>([])
+  const [isReservationsLoading, setIsReservationsLoading] = useState(false)
+  const [reservationMessage, setReservationMessage] = useState('')
+  const [cancelTarget, setCancelTarget] = useState<ReservationItem | null>(null)
+  const [isCanceling, setIsCanceling] = useState(false)
   const [favoritePartners, setFavoritePartners] = useState<Partner[]>([])
   const [isFavoritesLoading, setIsFavoritesLoading] = useState(false)
   const [favoriteMessage, setFavoriteMessage] = useState('')
@@ -129,6 +145,73 @@ export default function MyPage() {
       isActive = false
     }
   }, [router])
+
+  useEffect(() => {
+    let isActive = true
+    const loadReservations = async () => {
+      setIsReservationsLoading(true)
+      try {
+        const response = await fetch('/api/reservations', { cache: 'no-store' })
+        if (!response.ok) {
+          if (isActive) setReservations([])
+          return
+        }
+        const data = await response.json()
+        const mapped = (data?.reservations ?? []).map((reservation: any) => ({
+          id: reservation.id,
+          vehicleName: reservation.rentalVehicle?.vehicle?.name ?? 'レンタル車両',
+          startDate: reservation.startDate?.slice(0, 10) ?? '-',
+          endDate: reservation.endDate?.slice(0, 10) ?? '-',
+          pickupLocation: reservation.rentalVehicle?.location ?? '-',
+          total: reservation.total ?? 0,
+          createdAt: reservation.createdAt,
+          status: reservation.status ?? 'Pending',
+        })) as ReservationItem[]
+        if (isActive) setReservations(mapped)
+      } catch {
+        if (isActive) setReservations([])
+      } finally {
+        if (isActive) setIsReservationsLoading(false)
+      }
+    }
+
+    if (currentUser) {
+      loadReservations()
+    }
+
+    return () => {
+      isActive = false
+    }
+  }, [currentUser])
+
+  const handleCancelReservation = async () => {
+    if (!cancelTarget) return
+    setIsCanceling(true)
+    setReservationMessage('')
+    try {
+      const response = await fetch(`/api/reservations/${cancelTarget.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel' }),
+      })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        setReservationMessage(data?.error ?? '予約のキャンセルに失敗しました。')
+        return
+      }
+      setReservations((prev) =>
+        prev.map((item) =>
+          item.id === cancelTarget.id ? { ...item, status: 'Cancelled' } : item
+        )
+      )
+      setReservationMessage('予約をキャンセルしました。')
+      setCancelTarget(null)
+    } catch {
+      setReservationMessage('予約のキャンセルに失敗しました。')
+    } finally {
+      setIsCanceling(false)
+    }
+  }
 
   const loadStories = async () => {
     setIsStoriesLoading(true)
@@ -654,6 +737,83 @@ export default function MyPage() {
             </div>
           </section>
 
+          <section id="reservations" className="bg-card rounded-2xl border border-border p-6">
+            <div className="flex items-center gap-2 mb-6">
+              <Calendar className="w-5 h-5 text-primary" />
+              <h2 className="text-xl font-semibold text-foreground">予約一覧</h2>
+            </div>
+
+            {reservationMessage && (
+              <div className="mb-4 rounded-lg border border-primary/20 bg-primary/10 px-4 py-2 text-sm text-primary">
+                {reservationMessage}
+              </div>
+            )}
+
+            {isReservationsLoading ? (
+              <div className="rounded-lg border border-dashed border-border p-6 text-center text-muted-foreground">
+                予約を読み込み中...
+              </div>
+            ) : reservations.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border p-6 text-center text-muted-foreground">
+                予約がありません。
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {reservations.map((reservation) => (
+                  <div
+                    key={reservation.id}
+                    className="flex flex-col gap-4 rounded-xl border border-border p-4"
+                  >
+                    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                      <div>
+                        <p className="text-sm text-muted-foreground">
+                          予約日：{new Date(reservation.createdAt).toLocaleDateString('ja-JP')}
+                        </p>
+                        <p className="text-lg font-semibold text-foreground">
+                          {reservation.vehicleName}
+                        </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          期間：{reservation.startDate} 〜 {reservation.endDate}
+                        </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          受取場所：{reservation.pickupLocation}
+                        </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          ステータス：
+                          <span className="ml-1 text-foreground font-medium">
+                            {reservation.status === 'Cancelled'
+                              ? 'キャンセル済み'
+                              : reservation.status === 'Confirmed'
+                                ? '予約確定'
+                                : reservation.status === 'Completed'
+                                  ? '完了'
+                                  : '受付中'}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm text-muted-foreground">合計</p>
+                        <p className="text-xl font-semibold text-foreground">
+                          ¥{reservation.total.toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <Button
+                        variant="outline"
+                        className="sm:ml-auto"
+                        onClick={() => setCancelTarget(reservation)}
+                        disabled={reservation.status === 'Cancelled' || reservation.status === 'Completed'}
+                      >
+                        予約をキャンセル
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
           <section id="notifications" className="bg-card rounded-2xl border border-border p-6">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-2">
@@ -1042,6 +1202,35 @@ export default function MyPage() {
                 onClick={() => router.push('/portal/stories')}
               >
                 コミュニティで確認する
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-xl">
+            <h2 className="text-lg font-semibold text-foreground mb-4">予約キャンセル</h2>
+            <div className="space-y-2 text-sm text-muted-foreground">
+              <p className="text-foreground font-medium">{cancelTarget.vehicleName}</p>
+              <p>期間：{cancelTarget.startDate} 〜 {cancelTarget.endDate}</p>
+              <p>キャンセル時にはキャンセル料がかかります。</p>
+              <p>キャンセル期限：利用開始日の48時間前まで。</p>
+              <p className="text-xs text-muted-foreground">
+                期限を過ぎた場合でもキャンセルは可能ですが、キャンセル料が発生します。
+              </p>
+            </div>
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button variant="outline" onClick={() => setCancelTarget(null)} disabled={isCanceling}>
+                閉じる
+              </Button>
+              <Button
+                className="bg-primary hover:bg-primary/90"
+                onClick={handleCancelReservation}
+                disabled={isCanceling}
+              >
+                {isCanceling ? '処理中...' : 'キャンセルを確定'}
               </Button>
             </div>
           </div>

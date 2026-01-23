@@ -44,6 +44,7 @@ model User {
   partnerFavorites PartnerFavorite[]
   reviews      Review[]
   reviewHelpfuls ReviewHelpful[]
+  reservations Reservation[]
 }
 
 model Session {
@@ -82,6 +83,13 @@ enum RentalStatus {
   OnRent
   Returned
   Maintenance
+}
+
+enum ReservationStatus {
+  Pending
+  Confirmed
+  Cancelled
+  Completed
 }
 
 model Story {
@@ -259,6 +267,57 @@ model RentalVehicle {
   options          Json
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
+  reservations     Reservation[]
 
   @@index([status])
+}
+
+model Reservation {
+  id              String            @id @default(cuid())
+  userId          String
+  rentalVehicleId String
+  startDate       DateTime
+  endDate         DateTime
+  days            Int
+  status          ReservationStatus @default(Pending)
+  subtotal        Int
+  tax             Int
+  total           Int
+  options         Json
+  paymentMethod   String?
+  paymentStatus   String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rentalVehicle RentalVehicle @relation(fields: [rentalVehicleId], references: [id])
+
+  @@index([userId])
+  @@index([rentalVehicleId])
+  @@index([status])
+  @@index([startDate, endDate])
+}
+
+model Activity {
+  id              String   @id @default(cuid())
+  name            String
+  description     String
+  price           Int
+  priceType       String
+  duration        String
+  location        String
+  provider        String
+  startDate       DateTime?
+  endDate         DateTime?
+  minParticipants Int?
+  maxParticipants Int?
+  images          Json
+  tags            Json
+  included        Json
+  requirements    Json?
+  status          String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([startDate, endDate])
 }
