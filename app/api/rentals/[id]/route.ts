@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getActivities, getRentalById } from "@/lib/rentals"
+import { createActivityRepository, createRentalVehicleRepository } from "@/lib/repositories/factory"
 
 const toDate = (value?: string) => {
   if (!value) return null
@@ -20,9 +20,11 @@ export async function GET(
 ) {
   try {
     const { id } = await params
+    const rentalRepo = createRentalVehicleRepository()
+    const activityRepo = createActivityRepository()
     const [rental, activities] = await Promise.all([
-      getRentalById(id),
-      getActivities(),
+      rentalRepo.findById(id),
+      activityRepo.findMany(),
     ])
     if (!rental) {
       return NextResponse.json({ error: "レンタル車両が見つかりません。" }, { status: 404 })
@@ -38,7 +40,10 @@ export async function GET(
       : null
 
     const rentalOptions = Array.isArray(rental.options) ? rental.options : []
-    const nonActivityOptions = rentalOptions.filter((option: any) => option?.category !== "Activity")
+    const nonActivityOptions = rentalOptions.filter(
+      (option): option is { category?: string } =>
+        typeof option === "object" && option !== null && (option as { category?: string }).category !== "Activity"
+    )
     const activityOptions = activities
       .filter((activity) => {
         if (!rentalRange) return true

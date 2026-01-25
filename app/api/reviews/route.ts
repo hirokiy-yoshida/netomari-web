@@ -1,27 +1,20 @@
 import { NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { createPartnerRepository, createReviewRepository, createSessionRepository, createUserRepository } from "@/lib/repositories/factory"
 
-const SESSION_COOKIE = "netomari_session"
-
-function getSessionId(request: Request) {
+async function getSessionUserId(request: Request) {
+  const sessionRepo = createSessionRepository()
   const cookie = request.headers.get("cookie") ?? ""
   const match = cookie.match(/(?:^|; )netomari_session=([^;]+)/)
-  return match?.[1]
-}
-
-async function getSessionUser(request: Request) {
-  const sessionId = getSessionId(request)
+  const sessionId = match?.[1]
   if (!sessionId) return null
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-  })
+  const session = await sessionRepo.findById(sessionId)
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return null
   }
-  return session
+  return session.userId
 }
 
 export async function GET(request: Request) {
@@ -31,18 +24,17 @@ export async function GET(request: Request) {
   const mine = url.searchParams.get("mine") === "1"
 
   if (mine) {
-    const session = await getSessionUser(request)
-    if (!session) {
+    const userId = await getSessionUserId(request)
+    if (!userId) {
       return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 })
     }
 
-    const reviews = await prisma.review.findMany({
-      where: { authorId: session.userId },
-      orderBy: { createdAt: "desc" },
-    })
+    const reviewRepo = createReviewRepository()
+    const reviews = await reviewRepo.findMany(undefined, undefined)
+    const mineReviews = reviews.filter((review) => review.authorId === userId)
 
     return NextResponse.json({
-      reviews: reviews.map((review) => ({
+      reviews: mineReviews.map((review) => ({
         id: review.id,
         targetType: review.targetType,
         targetId: review.targetId,
@@ -59,25 +51,27 @@ export async function GET(request: Request) {
     })
   }
 
-  const reviews = await prisma.review.findMany({
-    where: {
-      ...(targetType ? { targetType } : {}),
-      ...(targetId ? { targetId } : {}),
-    },
-    orderBy: { createdAt: "desc" },
-    include: {
-      author: true,
-    },
-  })
+  const reviewRepo = createReviewRepository()
+  const userRepo = createUserRepository()
+  const reviews = await reviewRepo.findMany(targetType ?? undefined, targetId ?? undefined)
+  const reviewsWithAuthor = await Promise.all(
+    reviews.map(async (review) => {
+      const author = await userRepo.findById(review.authorId)
+      return {
+        ...review,
+        author,
+      }
+    })
+  )
 
   return NextResponse.json({
-    reviews: reviews.map((review) => ({
+    reviews: reviewsWithAuthor.map((review) => ({
       id: review.id,
       targetType: review.targetType,
       targetId: review.targetId,
       author: {
-        id: review.author.id,
-        name: `${review.author.lastName}${review.author.firstName}`,
+        id: review.author?.id ?? "",
+        name: review.author ? `${review.author.lastName}${review.author.firstName}` : "",
       },
       rating: review.rating,
       title: review.title,
@@ -93,8 +87,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 })
   }
 
@@ -119,23 +113,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "現在はスポットのみ対応しています。" }, { status: 400 })
   }
 
-  const partner = await prisma.partner.findUnique({ where: { id: targetId } })
+  const partnerRepo = createPartnerRepository()
+  const partner = await partnerRepo.findById(targetId)
   if (!partner) {
     return NextResponse.json({ error: "スポットが見つかりません。" }, { status: 404 })
   }
 
-  const review = await prisma.review.create({
-    data: {
-      targetType,
-      targetId,
-      rating,
-      title,
-      content,
-      pros,
-      cons,
-      images,
-      authorId: session.userId,
-    },
+  const reviewRepo = createReviewRepository()
+  const review = await reviewRepo.create({
+    targetType: targetType as "Partner",
+    targetId,
+    rating,
+    title,
+    content,
+    pros,
+    cons,
+    images,
+    authorId: userId,
   })
 
   return NextResponse.json({

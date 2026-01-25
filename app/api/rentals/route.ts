@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getRentals } from "@/lib/rentals"
+import { createRentalVehicleRepository } from "@/lib/repositories/factory"
 
 const toDate = (value: string) => {
   const [y, m, d] = value.split("-").map(Number)
@@ -64,7 +64,8 @@ export async function GET(request: Request) {
     const start = url.searchParams.get("start") ?? undefined
     const end = url.searchParams.get("end") ?? undefined
 
-    const rentals = await getRentals()
+    const rentalRepo = createRentalVehicleRepository()
+    const rentals = await rentalRepo.findMany()
     const mapped = rentals.map((rental) => ({
       id: rental.id,
       vehicle: rental.vehicle,

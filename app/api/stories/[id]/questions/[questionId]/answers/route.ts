@@ -1,32 +1,32 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { prisma } from '@/lib/prisma'
-
-const SESSION_COOKIE = 'netomari_session'
+import {
+  createNotificationRepository,
+  createSessionRepository,
+  createStoryAnswerRepository,
+  createStoryQuestionRepository,
+  createStoryRepository,
+  createUserRepository,
+} from '@/lib/repositories/factory'
 
 const answerSchema = z.object({
   content: z.string().min(1),
 })
 
-function getSessionId(request: Request) {
+async function getSessionUserId(request: Request) {
+  const sessionRepo = createSessionRepository()
   const cookie = request.headers.get('cookie') ?? ''
   const match = cookie.match(/(?:^|; )netomari_session=([^;]+)/)
-  return match?.[1]
-}
-
-async function getSessionUser(request: Request) {
-  const sessionId = getSessionId(request)
+  const sessionId = match?.[1]
   if (!sessionId) return null
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-  })
+  const session = await sessionRepo.findById(sessionId)
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return null
   }
-  return session
+  return session.userId
 }
 
 export async function POST(
@@ -34,58 +34,52 @@ export async function POST(
   { params }: { params: Promise<{ id: string; questionId: string }> }
 ) {
   try {
-    const session = await getSessionUser(request)
-    if (!session) {
+    const userId = await getSessionUserId(request)
+    if (!userId) {
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
 
     const { id, questionId } = await params
 
-    const story = await prisma.story.findFirst({
-      where: { id, status: 'Published' },
-    })
+    const storyRepo = createStoryRepository()
+    const questionRepo = createStoryQuestionRepository()
+    const answerRepo = createStoryAnswerRepository()
+    const notificationRepo = createNotificationRepository()
+    const userRepo = createUserRepository()
+    const story = await storyRepo.findById(id)
 
-    if (!story) {
+    if (!story || story.status !== 'Published') {
       return NextResponse.json({ error: '投稿が見つかりません。' }, { status: 404 })
     }
 
-    if (story.authorId !== session.userId) {
+    if (story.authorId !== userId) {
       return NextResponse.json({ error: '回答できるのは投稿者のみです。' }, { status: 403 })
     }
 
-    const question = await prisma.storyQuestion.findFirst({
-      where: { id: questionId, storyId: id },
-    })
+    const question = await questionRepo.findById(questionId)
 
-    if (!question) {
+    if (!question || question.storyId !== id) {
       return NextResponse.json({ error: '質問が見つかりません。' }, { status: 404 })
     }
 
     const body = await request.json()
     const data = answerSchema.parse(body)
 
-    const answer = await prisma.storyAnswer.create({
-      data: {
-        content: data.content,
-        questionId,
-        authorId: session.userId,
-      },
-      include: { author: true },
-    })
+    const answer = await answerRepo.create(questionId, userId, data.content)
 
-    if (question.authorId !== session.userId) {
-      await prisma.notification.create({
-        data: {
-          userId: question.authorId,
-          type: 'StoryAnswer',
-          message: '質問に返信がありました。',
-          storyId: id,
-          questionId: question.id,
-          answerId: answer.id,
-        },
+    if (question.authorId !== userId) {
+      await notificationRepo.create({
+        userId: question.authorId,
+        type: 'StoryAnswer',
+        message: '質問に返信がありました。',
+        storyId: id,
+        questionId: question.id,
+        answerId: answer.id,
+        readAt: null,
       })
     }
 
+    const author = await userRepo.findById(answer.authorId)
     return NextResponse.json({
       answer: {
         id: answer.id,
@@ -93,8 +87,8 @@ export async function POST(
         createdAt: answer.createdAt.toISOString(),
         updatedAt: answer.updatedAt.toISOString(),
         author: {
-          id: answer.author.id,
-          name: `${answer.author.lastName}${answer.author.firstName}`,
+          id: author?.id ?? '',
+          name: author ? `${author.lastName}${author.firstName}` : '',
         },
       },
     })

@@ -1,24 +1,20 @@
 import { NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { createStoryRepository } from "@/lib/repositories/factory"
 
 export async function POST(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
+  const storyRepo = createStoryRepository()
+  const story = await storyRepo.findById(id)
 
-  const story = await prisma.story.findFirst({
-    where: { id, status: "Published" },
-  })
-
-  if (!story) {
+  if (!story || story.status !== "Published") {
     return NextResponse.json({ error: "投稿が見つかりません。" }, { status: 404 })
   }
 
-  const updated = await prisma.story.update({
-    where: { id },
-    data: { views: { increment: 1 } },
-  })
+  await storyRepo.incrementViews(id)
+  const updated = await storyRepo.findById(id)
 
-  return NextResponse.json({ views: updated.views })
+  return NextResponse.json({ views: updated?.views ?? story.views })
 }

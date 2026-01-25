@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { prisma } from '@/lib/prisma'
-
-const SESSION_COOKIE = 'netomari_session'
+import { createSessionRepository, createStoryRepository, createUserRepository } from '@/lib/repositories/factory'
 
 const updateStorySchema = z.object({
   title: z.string().min(1).optional(),
@@ -13,30 +11,20 @@ const updateStorySchema = z.object({
   status: z.enum(['Draft', 'Published', 'Archived']).optional(),
 })
 
-function getSessionId(request: Request) {
+async function getSessionUserId(request: Request) {
+  const sessionRepo = createSessionRepository()
   const cookie = request.headers.get('cookie') ?? ''
   const match = cookie.match(/(?:^|; )netomari_session=([^;]+)/)
-  return match?.[1]
-}
-
-function buildExcerpt(content: string) {
-  return content.replace(/<[^>]*>/g, '').slice(0, 120)
-}
-
-async function getSessionUser(request: Request) {
-  const sessionId = getSessionId(request)
+  const sessionId = match?.[1]
   if (!sessionId) return null
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-    include: { user: true },
-  })
+  const session = await sessionRepo.findById(sessionId)
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return null
   }
-  return session
+  return session.userId
 }
 
 export async function GET(
@@ -46,31 +34,30 @@ export async function GET(
   const { searchParams } = new URL(request.url)
   const mine = searchParams.get('mine') === '1'
   const { id } = await params
-
-  const story = await prisma.story.findUnique({
-    where: { id },
-    include: { author: true },
-  })
+  const storyRepo = createStoryRepository()
+  const userRepo = createUserRepository()
+  const story = await storyRepo.findById(id)
 
   if (!story) {
     return NextResponse.json({ error: '投稿が見つかりません。' }, { status: 404 })
   }
 
   if (mine) {
-    const session = await getSessionUser(request)
-    if (!session) {
+    const userId = await getSessionUserId(request)
+    if (!userId) {
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
-    if (session.userId !== story.authorId) {
+    if (userId !== story.authorId) {
       return NextResponse.json({ error: '権限がありません。' }, { status: 403 })
     }
   } else if (story.status !== 'Published') {
-    const session = await getSessionUser(request)
-    if (!session || session.userId !== story.authorId) {
+    const userId = await getSessionUserId(request)
+    if (!userId || userId !== story.authorId) {
       return NextResponse.json({ error: '投稿が見つかりません。' }, { status: 404 })
     }
   }
 
+  const author = await userRepo.findById(story.authorId)
   return NextResponse.json({
     story: {
       id: story.id,
@@ -87,8 +74,8 @@ export async function GET(
       createdAt: story.createdAt.toISOString(),
       updatedAt: story.updatedAt.toISOString(),
       author: {
-        id: story.author.id,
-        name: `${story.author.lastName}${story.author.firstName}`,
+        id: author?.id ?? '',
+        name: author ? `${author.lastName}${author.firstName}` : '',
       },
     },
   })
@@ -99,39 +86,32 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getSessionUser(request)
-    if (!session) {
+    const userId = await getSessionUserId(request)
+    if (!userId) {
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
 
     const { id } = await params
-    const story = await prisma.story.findUnique({ where: { id } })
+    const storyRepo = createStoryRepository()
+    const userRepo = createUserRepository()
+    const story = await storyRepo.findById(id)
 
-    if (!story || story.authorId !== session.userId) {
+    if (!story || story.authorId !== userId) {
       return NextResponse.json({ error: '権限がありません。' }, { status: 403 })
     }
 
     const body = await request.json()
     const data = updateStorySchema.parse(body)
-    const nextStatus = data.status ?? story.status
-    const nextPublishedAt =
-      nextStatus === 'Published' ? story.publishedAt ?? new Date() : story.publishedAt
-
-    const updatedStory = await prisma.story.update({
-      where: { id },
-      data: {
-        title: data.title,
-        content: data.content,
-        excerpt: data.content ? buildExcerpt(data.content) : undefined,
-        location: data.location,
-        coverImage: data.coverImage,
-        tags: data.tags,
-        status: nextStatus,
-        publishedAt: nextPublishedAt,
-      },
-      include: { author: true },
+    const updatedStory = await storyRepo.update(id, {
+      title: data.title,
+      content: data.content,
+      location: data.location,
+      coverImage: data.coverImage,
+      tags: data.tags,
+      status: data.status,
     })
 
+    const author = await userRepo.findById(updatedStory.authorId)
     return NextResponse.json({
       story: {
         id: updatedStory.id,
@@ -146,8 +126,8 @@ export async function PATCH(
         createdAt: updatedStory.createdAt.toISOString(),
         updatedAt: updatedStory.updatedAt.toISOString(),
         author: {
-          id: updatedStory.author.id,
-          name: `${updatedStory.author.lastName}${updatedStory.author.firstName}`,
+          id: author?.id ?? '',
+          name: author ? `${author.lastName}${author.firstName}` : '',
         },
       },
     })
@@ -164,18 +144,19 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
   }
 
   const { id } = await params
-  const story = await prisma.story.findUnique({ where: { id } })
+  const storyRepo = createStoryRepository()
+  const story = await storyRepo.findById(id)
 
-  if (!story || story.authorId !== session.userId) {
+  if (!story || story.authorId !== userId) {
     return NextResponse.json({ error: '権限がありません。' }, { status: 403 })
   }
 
-  await prisma.story.delete({ where: { id } })
+  await storyRepo.delete(id)
   return NextResponse.json({ success: true })
 }

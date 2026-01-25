@@ -1,47 +1,34 @@
 import { NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { createSessionRepository, createStoryLikeRepository, createStoryRepository } from "@/lib/repositories/factory"
 
-const SESSION_COOKIE = "netomari_session"
-
-function getSessionId(request: Request) {
+async function getSessionUserId(request: Request) {
+  const sessionRepo = createSessionRepository()
   const cookie = request.headers.get("cookie") ?? ""
   const match = cookie.match(/(?:^|; )netomari_session=([^;]+)/)
-  return match?.[1]
-}
-
-async function getSessionUser(request: Request) {
-  const sessionId = getSessionId(request)
+  const sessionId = match?.[1]
   if (!sessionId) return null
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-  })
+  const session = await sessionRepo.findById(sessionId)
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return null
   }
-  return session
+  return session.userId
 }
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ liked: false })
   }
 
   const { id } = await params
-  const existing = await prisma.storyLike.findUnique({
-    where: {
-      storyId_userId: {
-        storyId: id,
-        userId: session.userId,
-      },
-    },
-  })
+  const likeRepo = createStoryLikeRepository()
+  const existing = await likeRepo.findByStoryAndUser(id, userId)
 
   return NextResponse.json({ liked: Boolean(existing) })
 }
@@ -50,46 +37,29 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 })
   }
 
   const { id } = await params
 
-  const story = await prisma.story.findFirst({
-    where: { id, status: "Published" },
-  })
+  const storyRepo = createStoryRepository()
+  const story = await storyRepo.findById(id)
 
-  if (!story) {
+  if (!story || story.status !== "Published") {
     return NextResponse.json({ error: "投稿が見つかりません。" }, { status: 404 })
   }
 
-  const existing = await prisma.storyLike.findUnique({
-    where: {
-      storyId_userId: {
-        storyId: id,
-        userId: session.userId,
-      },
-    },
-  })
+  const likeRepo = createStoryLikeRepository()
+  const existing = await likeRepo.findByStoryAndUser(id, userId)
 
   if (existing) {
     return NextResponse.json({ likes: story.likes, liked: true })
   }
 
-  const [, updated] = await prisma.$transaction([
-    prisma.storyLike.create({
-      data: {
-        storyId: id,
-        userId: session.userId,
-      },
-    }),
-    prisma.story.update({
-      where: { id },
-      data: { likes: { increment: 1 } },
-    }),
-  ])
+  await likeRepo.create(id, userId)
+  const updated = await storyRepo.updateLikes(id, 1)
 
   return NextResponse.json({ likes: updated.likes, liked: true })
 }
@@ -98,50 +68,29 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 })
   }
 
   const { id } = await params
 
-  const story = await prisma.story.findFirst({
-    where: { id, status: "Published" },
-  })
+  const storyRepo = createStoryRepository()
+  const story = await storyRepo.findById(id)
 
-  if (!story) {
+  if (!story || story.status !== "Published") {
     return NextResponse.json({ error: "投稿が見つかりません。" }, { status: 404 })
   }
 
-  const existing = await prisma.storyLike.findUnique({
-    where: {
-      storyId_userId: {
-        storyId: id,
-        userId: session.userId,
-      },
-    },
-  })
+  const likeRepo = createStoryLikeRepository()
+  const existing = await likeRepo.findByStoryAndUser(id, userId)
 
   if (!existing) {
     return NextResponse.json({ likes: story.likes, liked: false })
   }
 
-  const [, updated] = await prisma.$transaction([
-    prisma.storyLike.delete({
-      where: {
-        storyId_userId: {
-          storyId: id,
-          userId: session.userId,
-        },
-      },
-    }),
-    prisma.story.update({
-      where: { id },
-      data: {
-        likes: story.likes > 0 ? { decrement: 1 } : undefined,
-      },
-    }),
-  ])
+  await likeRepo.delete(id, userId)
+  const updated = await storyRepo.updateLikes(id, -1)
 
   return NextResponse.json({ likes: updated.likes, liked: false })
 }

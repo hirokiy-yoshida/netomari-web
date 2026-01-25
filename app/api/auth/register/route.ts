@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { z } from 'zod'
-import { prisma } from '@/lib/prisma'
+import { createUserRepository, createSessionRepository } from '@/lib/repositories/factory'
 
 const optionalTrimmed = z.preprocess((value) => {
   if (typeof value !== 'string') return value
@@ -44,12 +44,13 @@ const SESSION_DAYS = 30
 
 export async function POST(request: Request) {
   try {
+    const userRepo = createUserRepository()
+    const sessionRepo = createSessionRepository()
+
     const body = await request.json()
     const data = registerSchema.parse(body)
 
-    const existing = await prisma.user.findUnique({
-      where: { email: data.email },
-    })
+    const existing = await userRepo.findByEmail(data.email)
 
     if (existing) {
       return NextResponse.json(
@@ -65,28 +66,24 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '生年月日が不正です。' }, { status: 400 })
     }
 
-    const user = await prisma.user.create({
-      data: {
-        email: data.email,
-        passwordHash,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        phoneNumber: data.phoneNumber ?? null,
-        dateOfBirth,
-        postalCode: data.postalCode ?? null,
-        prefecture: data.prefecture ?? null,
-        city: data.city ?? null,
-        address: data.address ?? null,
-        building: data.building ?? null,
-      },
+    const user = await userRepo.create({
+      email: data.email,
+      passwordHash,
+      firstName: data.firstName,
+      lastName: data.lastName,
+      phoneNumber: data.phoneNumber ?? null,
+      dateOfBirth,
+      postalCode: data.postalCode ?? null,
+      prefecture: data.prefecture ?? null,
+      city: data.city ?? null,
+      address: data.address ?? null,
+      building: data.building ?? null,
     })
 
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
-    const session = await prisma.session.create({
-      data: {
-        userId: user.id,
-        expiresAt,
-      },
+    const session = await sessionRepo.create({
+      userId: user.id,
+      expiresAt,
     })
 
     const response = NextResponse.json({
@@ -117,9 +114,18 @@ export async function POST(request: Request) {
 
     return response
   } catch (error) {
+    console.error('[/api/auth/register] Error occurred:', error)
+
     if (error instanceof z.ZodError) {
-      const message = error.errors?.[0]?.message ?? '入力内容が不正です。'
+      const message = error.issues?.[0]?.message ?? '入力内容が不正です。'
+      console.error('[/api/auth/register] Validation error:', error.issues)
       return NextResponse.json({ error: message }, { status: 400 })
+    }
+
+    // Salesforceエラーの詳細ログ
+    if (error instanceof Error) {
+      console.error('[/api/auth/register] Error message:', error.message)
+      console.error('[/api/auth/register] Error stack:', error.stack)
     }
 
     return NextResponse.json({ error: '登録に失敗しました。' }, { status: 500 })

@@ -1,7 +1,5 @@
 import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
-
-const SESSION_COOKIE = 'netomari_session'
+import { createSessionRepository, createUserRepository } from '@/lib/repositories/factory'
 
 export async function GET(request: Request) {
   const cookie = request.headers.get('cookie') ?? ''
@@ -12,19 +10,26 @@ export async function GET(request: Request) {
     return NextResponse.json({ user: null }, { status: 200 })
   }
 
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-    include: { user: true },
-  })
+  const sessionRepo = createSessionRepository()
+  const session = await sessionRepo.findById(sessionId)
 
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return NextResponse.json({ user: null }, { status: 200 })
   }
 
-  const user = session.user
+  // Fetch user from the appropriate data source (Prisma or Salesforce)
+  const userRepository = createUserRepository()
+  const user = await userRepository.findById(session.userId)
+
+  if (!user) {
+    // User not found, clean up the session
+    await sessionRepo.delete(session.id)
+    return NextResponse.json({ user: null }, { status: 200 })
+  }
+
   return NextResponse.json({
     user: {
       id: user.id,

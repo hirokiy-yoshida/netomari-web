@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { createSessionRepository } from '@/lib/repositories/factory'
 
 const SESSION_COOKIE = 'netomari_session'
 
@@ -9,9 +9,8 @@ export async function POST(request: Request) {
   const sessionId = match?.[1]
 
   if (sessionId) {
-    await prisma.session.deleteMany({
-      where: { id: sessionId },
-    })
+    const sessionRepo = createSessionRepository()
+    await sessionRepo.delete(sessionId)
   }
 
   const response = NextResponse.json({ ok: true })

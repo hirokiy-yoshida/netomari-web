@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { prisma } from '@/lib/prisma'
-
-const SESSION_COOKIE = 'netomari_session'
+import { createSessionRepository, createUserRepository } from '@/lib/repositories/factory'
 
 const profileSchema = z.object({
   firstName: z.string().min(1).optional(),
@@ -28,19 +26,26 @@ export async function GET(request: Request) {
     return NextResponse.json({ user: null }, { status: 401 })
   }
 
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-    include: { user: true },
-  })
+  const sessionRepo = createSessionRepository()
+  const session = await sessionRepo.findById(sessionId)
 
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return NextResponse.json({ user: null }, { status: 401 })
   }
 
-  const user = session.user
+  // Fetch user from the appropriate data source (Prisma or Salesforce)
+  const userRepository = createUserRepository()
+  const user = await userRepository.findById(session.userId)
+
+  if (!user) {
+    // User not found, clean up the session
+    await sessionRepo.delete(session.id)
+    return NextResponse.json({ user: null }, { status: 401 })
+  }
+
   return NextResponse.json({
     user: {
       id: user.id,
@@ -67,39 +72,36 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
 
-    const session = await prisma.session.findUnique({
-      where: { id: sessionId },
-      include: { user: true },
-    })
+    const sessionRepo = createSessionRepository()
+    const session = await sessionRepo.findById(sessionId)
 
     if (!session || session.expiresAt < new Date()) {
       if (session) {
-        await prisma.session.delete({ where: { id: session.id } })
+        await sessionRepo.delete(session.id)
       }
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
 
     const body = await request.json()
     const data = profileSchema.parse(body)
-    const dateOfBirth = data.dateOfBirth ? new Date(data.dateOfBirth) : null
+    const dateOfBirth = data.dateOfBirth ? new Date(data.dateOfBirth) : undefined
 
     if (dateOfBirth && Number.isNaN(dateOfBirth.getTime())) {
       return NextResponse.json({ error: '生年月日が不正です。' }, { status: 400 })
     }
 
-    const user = await prisma.user.update({
-      where: { id: session.userId },
-      data: {
-        firstName: data.firstName ?? undefined,
-        lastName: data.lastName ?? undefined,
-        phoneNumber: data.phoneNumber ?? undefined,
-        dateOfBirth: data.dateOfBirth ? dateOfBirth : undefined,
-        postalCode: data.postalCode ?? undefined,
-        prefecture: data.prefecture ?? undefined,
-        city: data.city ?? undefined,
-        address: data.address ?? undefined,
-        building: data.building ?? undefined,
-      },
+    // Update user using repository pattern
+    const userRepository = createUserRepository()
+    const user = await userRepository.update(session.userId, {
+      firstName: data.firstName,
+      lastName: data.lastName,
+      phoneNumber: data.phoneNumber ?? null,
+      dateOfBirth: dateOfBirth,
+      postalCode: data.postalCode ?? null,
+      prefecture: data.prefecture ?? null,
+      city: data.city ?? null,
+      address: data.address ?? null,
+      building: data.building ?? null,
     })
 
     return NextResponse.json({

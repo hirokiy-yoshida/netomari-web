@@ -35,7 +35,6 @@ model User {
   rank         Rank      @default(Bronze)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
-  sessions     Session[]
   stories      Story[]
   storyLikes   StoryLike[]
   storyQuestions StoryQuestion[]
@@ -49,8 +48,7 @@ model User {
 
 model Session {
   id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String   // No foreign key constraint - supports both Prisma and Salesforce users
   createdAt DateTime @default(now())
   expiresAt DateTime
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getPartnerById } from "@/lib/partners"
+import { createPartnerRepository, createReviewRepository } from "@/lib/repositories/factory"
 
 export async function GET(
   _request: Request,
@@ -7,10 +7,17 @@ export async function GET(
 ) {
   try {
     const { id } = await params
-    const partner = await getPartnerById(id)
+    const partnerRepo = createPartnerRepository()
+    const reviewRepo = createReviewRepository()
+    const partner = await partnerRepo.findById(id)
     if (!partner) {
       return NextResponse.json({ error: "スポットが見つかりません。" }, { status: 404 })
     }
+    const reviews = await reviewRepo.findMany("Partner", id)
+    const reviewCount = reviews.length
+    const rating = reviewCount
+      ? reviews.reduce((sum, review) => sum + review.rating, 0) / reviewCount
+      : 0
     return NextResponse.json({
       partner: {
         id: partner.id,
@@ -23,8 +30,8 @@ export async function GET(
         images: partner.images,
         facilities: partner.facilities,
         pricing: partner.pricing,
-        rating: partner.rating,
-        reviewCount: partner.reviewCount,
+        rating,
+        reviewCount,
         openingHours: partner.openingHours,
         createdAt: partner.createdAt.toISOString(),
         updatedAt: partner.updatedAt.toISOString(),

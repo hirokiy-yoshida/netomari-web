@@ -47,6 +47,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false)
   const [isSuccessOpen, setIsSuccessOpen] = useState(false)
+  const [agreeToTerms, setAgreeToTerms] = useState(false)
 
   const postalCodePattern = /^\d{3}-?\d{4}$/
   const phonePattern = /^[0-9-]+$/
@@ -191,6 +192,11 @@ export default function RegisterPage() {
         city: normalized.city ? '' : '市区町村は必須です',
         address: normalized.address ? '' : '番地は必須です',
       }))
+      return
+    }
+
+    if (!agreeToTerms) {
+      setError('利用規約およびプライバシーポリシーに同意してください。')
       return
     }
 
@@ -551,17 +557,19 @@ export default function RegisterPage() {
 
               {/* Terms */}
               <div className="pt-4 border-t border-border">
-                <label className="flex items-start gap-3">
+                <label className="flex items-start gap-3 cursor-pointer">
                   <input
                     type="checkbox"
                     required
-                    className="mt-1 w-4 h-4 rounded border-border"
+                    checked={agreeToTerms}
+                    onChange={(e) => setAgreeToTerms(e.target.checked)}
+                    className="mt-1 w-4 h-4 rounded border-border cursor-pointer"
                   />
                   <span className="text-sm text-muted-foreground">
-                    <Link href="/terms" className="text-primary hover:text-primary/80">利用規約</Link>
+                    <Link href="/terms" target="_blank" className="text-primary hover:text-primary/80 underline">利用規約</Link>
                     および
-                    <Link href="/privacy" className="text-primary hover:text-primary/80">プライバシーポリシー</Link>
-                    に同意します
+                    <Link href="/privacy" target="_blank" className="text-primary hover:text-primary/80 underline">プライバシーポリシー</Link>
+                    に同意します <span className="text-red-500">*</span>
                   </span>
                 </label>
               </div>

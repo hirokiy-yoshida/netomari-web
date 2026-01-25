@@ -1,33 +1,28 @@
 import { NextResponse } from "next/server"
-import { getPartners } from "@/lib/partners"
-import { prisma } from "@/lib/prisma"
+import { createPartnerRepository, createReviewRepository } from "@/lib/repositories/factory"
 
 export async function GET() {
   try {
-    const partners = await getPartners()
+    const partnerRepo = createPartnerRepository()
+    const reviewRepo = createReviewRepository()
+    const partners = await partnerRepo.findMany()
     const partnerIds = partners.map((partner) => partner.id)
-    const reviewStats = partnerIds.length
-      ? await prisma.review.groupBy({
-          by: ["targetId"],
-          where: {
-            targetType: "Partner",
-            targetId: { in: partnerIds },
-          },
-          _avg: { rating: true },
-          _count: { _all: true },
-          _sum: { helpful: true },
-        })
-      : []
-    const reviewStatsMap = new Map(
-      reviewStats.map((stat) => [
-        stat.targetId,
-        {
-          averageRating: stat._avg.rating ?? null,
-          reviewCount: stat._count._all ?? 0,
-          helpfulCount: stat._sum.helpful ?? 0,
-        },
-      ])
-    )
+    const reviews = await reviewRepo.findMany("Partner")
+
+    const reviewStatsMap = new Map<string, { averageRating: number; reviewCount: number; helpfulCount: number }>()
+    partnerIds.forEach((id) => {
+      reviewStatsMap.set(id, { averageRating: 0, reviewCount: 0, helpfulCount: 0 })
+    })
+    reviews.forEach((review) => {
+      const target = reviewStatsMap.get(review.targetId)
+      if (!target) return
+      target.reviewCount += 1
+      target.helpfulCount += review.helpful ?? 0
+      target.averageRating += review.rating
+    })
+    reviewStatsMap.forEach((stat) => {
+      stat.averageRating = stat.reviewCount > 0 ? stat.averageRating / stat.reviewCount : 0
+    })
     return NextResponse.json({
       partners: partners.map((partner) => {
         const stats = reviewStatsMap.get(partner.id)

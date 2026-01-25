@@ -1,47 +1,34 @@
 import { NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { createReviewHelpfulRepository, createReviewRepository, createSessionRepository } from "@/lib/repositories/factory"
 
-const SESSION_COOKIE = "netomari_session"
-
-function getSessionId(request: Request) {
+async function getSessionUserId(request: Request) {
+  const sessionRepo = createSessionRepository()
   const cookie = request.headers.get("cookie") ?? ""
   const match = cookie.match(/(?:^|; )netomari_session=([^;]+)/)
-  return match?.[1]
-}
-
-async function getSessionUser(request: Request) {
-  const sessionId = getSessionId(request)
+  const sessionId = match?.[1]
   if (!sessionId) return null
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-  })
+  const session = await sessionRepo.findById(sessionId)
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return null
   }
-  return session
+  return session.userId
 }
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ helpful: false })
   }
 
   const { id } = await params
-  const existing = await prisma.reviewHelpful.findUnique({
-    where: {
-      reviewId_userId: {
-        reviewId: id,
-        userId: session.userId,
-      },
-    },
-  })
+  const helpfulRepo = createReviewHelpfulRepository()
+  const existing = await helpfulRepo.findByReviewAndUser(id, userId)
 
   return NextResponse.json({ helpful: Boolean(existing) })
 }
@@ -50,41 +37,26 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 })
   }
 
   const { id } = await params
-  const review = await prisma.review.findUnique({ where: { id } })
+  const reviewRepo = createReviewRepository()
+  const helpfulRepo = createReviewHelpfulRepository()
+  const review = await reviewRepo.findById(id)
   if (!review) {
     return NextResponse.json({ error: "レビューが見つかりません。" }, { status: 404 })
   }
 
-  const existing = await prisma.reviewHelpful.findUnique({
-    where: {
-      reviewId_userId: {
-        reviewId: id,
-        userId: session.userId,
-      },
-    },
-  })
+  const existing = await helpfulRepo.findByReviewAndUser(id, userId)
   if (existing) {
     return NextResponse.json({ helpful: true, helpfulCount: review.helpful })
   }
 
-  const [, updated] = await prisma.$transaction([
-    prisma.reviewHelpful.create({
-      data: {
-        reviewId: id,
-        userId: session.userId,
-      },
-    }),
-    prisma.review.update({
-      where: { id },
-      data: { helpful: { increment: 1 } },
-    }),
-  ])
+  await helpfulRepo.create(id, userId)
+  const updated = await reviewRepo.update(id, { helpful: review.helpful + 1 })
 
   return NextResponse.json({ helpful: true, helpfulCount: updated.helpful })
 }
@@ -93,45 +65,27 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 })
   }
 
   const { id } = await params
-  const review = await prisma.review.findUnique({ where: { id } })
+  const reviewRepo = createReviewRepository()
+  const helpfulRepo = createReviewHelpfulRepository()
+  const review = await reviewRepo.findById(id)
   if (!review) {
     return NextResponse.json({ error: "レビューが見つかりません。" }, { status: 404 })
   }
 
-  const existing = await prisma.reviewHelpful.findUnique({
-    where: {
-      reviewId_userId: {
-        reviewId: id,
-        userId: session.userId,
-      },
-    },
-  })
+  const existing = await helpfulRepo.findByReviewAndUser(id, userId)
   if (!existing) {
     return NextResponse.json({ helpful: false, helpfulCount: review.helpful })
   }
 
-  const [, updated] = await prisma.$transaction([
-    prisma.reviewHelpful.delete({
-      where: {
-        reviewId_userId: {
-          reviewId: id,
-          userId: session.userId,
-        },
-      },
-    }),
-    prisma.review.update({
-      where: { id },
-      data: {
-        helpful: review.helpful > 0 ? { decrement: 1 } : undefined,
-      },
-    }),
-  ])
+  await helpfulRepo.delete(id, userId)
+  const nextHelpful = review.helpful > 0 ? review.helpful - 1 : review.helpful
+  const updated = await reviewRepo.update(id, { helpful: nextHelpful })
 
   return NextResponse.json({ helpful: false, helpfulCount: updated.helpful })
 }

@@ -1,32 +1,25 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { prisma } from '@/lib/prisma'
-
-const SESSION_COOKIE = 'netomari_session'
+import { createSessionRepository, createStoryAnswerRepository, createStoryQuestionRepository } from '@/lib/repositories/factory'
 
 const answerSchema = z.object({
   content: z.string().min(1),
 })
 
-function getSessionId(request: Request) {
+async function getSessionUserId(request: Request) {
+  const sessionRepo = createSessionRepository()
   const cookie = request.headers.get('cookie') ?? ''
   const match = cookie.match(/(?:^|; )netomari_session=([^;]+)/)
-  return match?.[1]
-}
-
-async function getSessionUser(request: Request) {
-  const sessionId = getSessionId(request)
+  const sessionId = match?.[1]
   if (!sessionId) return null
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-  })
+  const session = await sessionRepo.findById(sessionId)
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return null
   }
-  return session
+  return session.userId
 }
 
 export async function PATCH(
@@ -34,32 +27,29 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; questionId: string; answerId: string }> }
 ) {
   try {
-    const session = await getSessionUser(request)
-    if (!session) {
+    const userId = await getSessionUserId(request)
+    if (!userId) {
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
 
     const { id, questionId, answerId } = await params
-    const answer = await prisma.storyAnswer.findFirst({
-      where: { id: answerId, questionId },
-      include: { question: true },
-    })
+    const answerRepo = createStoryAnswerRepository()
+    const questionRepo = createStoryQuestionRepository()
+    const answer = await answerRepo.findById(answerId)
+    const question = await questionRepo.findById(questionId)
 
-    if (!answer || answer.question.storyId !== id) {
+    if (!answer || !question || answer.questionId !== questionId || question.storyId !== id) {
       return NextResponse.json({ error: '回答が見つかりません。' }, { status: 404 })
     }
 
-    if (answer.authorId !== session.userId) {
+    if (answer.authorId !== userId) {
       return NextResponse.json({ error: '権限がありません。' }, { status: 403 })
     }
 
     const body = await request.json()
     const data = answerSchema.parse(body)
 
-    const updated = await prisma.storyAnswer.update({
-      where: { id: answerId },
-      data: { content: data.content },
-    })
+    const updated = await answerRepo.update(answerId, data.content)
 
     return NextResponse.json({
       answer: {
@@ -82,25 +72,25 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string; questionId: string; answerId: string }> }
 ) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
   }
 
   const { id, questionId, answerId } = await params
-  const answer = await prisma.storyAnswer.findFirst({
-    where: { id: answerId, questionId },
-    include: { question: true },
-  })
+  const answerRepo = createStoryAnswerRepository()
+  const questionRepo = createStoryQuestionRepository()
+  const answer = await answerRepo.findById(answerId)
+  const question = await questionRepo.findById(questionId)
 
-  if (!answer || answer.question.storyId !== id) {
+  if (!answer || !question || answer.questionId !== questionId || question.storyId !== id) {
     return NextResponse.json({ error: '回答が見つかりません。' }, { status: 404 })
   }
 
-  if (answer.authorId !== session.userId) {
+  if (answer.authorId !== userId) {
     return NextResponse.json({ error: '権限がありません。' }, { status: 403 })
   }
 
-  await prisma.storyAnswer.delete({ where: { id: answerId } })
+  await answerRepo.delete(answerId)
   return NextResponse.json({ success: true })
 }

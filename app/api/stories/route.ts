@@ -1,9 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { Prisma } from '@prisma/client'
-import { prisma } from '@/lib/prisma'
-
-const SESSION_COOKIE = 'netomari_session'
+import { createStoryRepository, createSessionRepository, createUserRepository } from '@/lib/repositories/factory'
+import type { StoryStatus } from '@/types/domain'
 
 const createStorySchema = z.object({
   title: z.string().min(1),
@@ -20,11 +18,11 @@ function getSessionId(request: Request) {
   return match?.[1]
 }
 
-function buildExcerpt(content: string) {
-  return content.replace(/<[^>]*>/g, '').slice(0, 120)
-}
-
 export async function GET(request: Request) {
+  const storyRepo = createStoryRepository()
+  const sessionRepo = createSessionRepository()
+  const userRepo = createUserRepository()
+
   const { searchParams } = new URL(request.url)
   const status = searchParams.get('status') ?? 'Published'
   const mine = searchParams.get('mine') === '1'
@@ -35,28 +33,55 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
 
-    const session = await prisma.session.findUnique({
-      where: { id: sessionId },
-    })
+    const session = await sessionRepo.findById(sessionId)
 
     if (!session || session.expiresAt < new Date()) {
       if (session) {
-        await prisma.session.delete({ where: { id: session.id } })
+        await sessionRepo.delete(session.id)
       }
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
 
-    const stories = await prisma.story.findMany({
-      where: {
-        authorId: session.userId,
-        ...(status === 'all' ? {} : { status: status as any }),
-      },
-      orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
-      include: { author: true },
-    })
+    const filter = {
+      authorId: session.userId,
+      ...(status === 'all' ? {} : { status: status as StoryStatus }),
+    }
+    const stories = await storyRepo.findMany(filter)
 
-    return NextResponse.json({
-      stories: stories.map((story) => ({
+    const storiesWithAuthor = await Promise.all(
+      stories.map(async (story) => {
+        const author = await userRepo.findById(story.authorId)
+        return {
+          id: story.id,
+          title: story.title,
+          excerpt: story.excerpt,
+          coverImage: story.coverImage,
+          location: story.location,
+          tags: story.tags,
+          likes: story.likes,
+          views: story.views,
+          status: story.status,
+          publishedAt: story.publishedAt?.toISOString() ?? null,
+          createdAt: story.createdAt.toISOString(),
+          updatedAt: story.updatedAt.toISOString(),
+          author: {
+            id: author?.id ?? '',
+            name: author ? `${author.lastName}${author.firstName}` : '',
+          },
+        }
+      })
+    )
+
+    return NextResponse.json({ stories: storiesWithAuthor })
+  }
+
+  const filter = { status: status as StoryStatus }
+  const stories = await storyRepo.findMany(filter)
+
+  const storiesWithAuthor = await Promise.all(
+    stories.map(async (story) => {
+      const author = await userRepo.findById(story.authorId)
+      return {
         id: story.id,
         title: story.title,
         excerpt: story.excerpt,
@@ -70,77 +95,46 @@ export async function GET(request: Request) {
         createdAt: story.createdAt.toISOString(),
         updatedAt: story.updatedAt.toISOString(),
         author: {
-          id: story.author.id,
-          name: `${story.author.lastName}${story.author.firstName}`,
+          id: author?.id ?? '',
+          name: author ? `${author.lastName}${author.firstName}` : '',
         },
-      })),
+      }
     })
-  }
+  )
 
-  const stories = await prisma.story.findMany({
-    where: { status: status as any },
-    orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
-    include: { author: true },
-  })
-
-  return NextResponse.json({
-    stories: stories.map((story) => ({
-      id: story.id,
-      title: story.title,
-      excerpt: story.excerpt,
-      coverImage: story.coverImage,
-      location: story.location,
-      tags: story.tags,
-      likes: story.likes,
-      views: story.views,
-      status: story.status,
-      publishedAt: story.publishedAt?.toISOString() ?? null,
-      createdAt: story.createdAt.toISOString(),
-      updatedAt: story.updatedAt.toISOString(),
-      author: {
-        id: story.author.id,
-        name: `${story.author.lastName}${story.author.firstName}`,
-      },
-    })),
-  })
+  return NextResponse.json({ stories: storiesWithAuthor })
 }
 
 export async function POST(request: Request) {
   try {
+    const storyRepo = createStoryRepository()
+    const sessionRepo = createSessionRepository()
+
     const sessionId = getSessionId(request)
     if (!sessionId) {
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
 
-    const session = await prisma.session.findUnique({
-      where: { id: sessionId },
-      include: { user: true },
-    })
+    const session = await sessionRepo.findById(sessionId)
 
     if (!session || session.expiresAt < new Date()) {
       if (session) {
-        await prisma.session.delete({ where: { id: session.id } })
+        await sessionRepo.delete(session.id)
       }
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
 
     const body = await request.json()
     const data = createStorySchema.parse(body)
-    const excerpt = buildExcerpt(data.content)
-    const status = data.status ?? 'Published'
 
-    const story = await prisma.story.create({
-      data: {
-        title: data.title,
-        content: data.content,
-        excerpt,
-        coverImage: data.coverImage ?? null,
-        location: data.location ?? null,
-        tags: data.tags,
-        status,
-        publishedAt: status === 'Published' ? new Date() : null,
-        authorId: session.userId,
-      },
+    const story = await storyRepo.create({
+      title: data.title,
+      content: data.content,
+      coverImage: data.coverImage ?? null,
+      location: data.location ?? null,
+      tags: data.tags,
+      status: data.status,
+      authorId: session.userId,
     })
 
     return NextResponse.json({
@@ -156,15 +150,6 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: '入力内容が不正です。' }, { status: 400 })
-    }
-
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === 'P2003') {
-        return NextResponse.json(
-          { error: 'ユーザー情報が見つかりません。再ログインしてください。' },
-          { status: 400 }
-        )
-      }
     }
 
     console.error('Story POST failed', error)

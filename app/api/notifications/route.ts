@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { prisma } from '@/lib/prisma'
-
-const SESSION_COOKIE = 'netomari_session'
+import { createNotificationRepository, createSessionRepository } from '@/lib/repositories/factory'
 
 const markReadSchema = z.object({
   ids: z.array(z.string()).optional(),
@@ -10,30 +8,25 @@ const markReadSchema = z.object({
   all: z.boolean().optional(),
 })
 
-function getSessionId(request: Request) {
+async function getSessionUserId(request: Request) {
+  const sessionRepo = createSessionRepository()
   const cookie = request.headers.get('cookie') ?? ''
   const match = cookie.match(/(?:^|; )netomari_session=([^;]+)/)
-  return match?.[1]
-}
-
-async function getSessionUser(request: Request) {
-  const sessionId = getSessionId(request)
+  const sessionId = match?.[1]
   if (!sessionId) return null
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-  })
+  const session = await sessionRepo.findById(sessionId)
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return null
   }
-  return session
+  return session.userId
 }
 
 export async function GET(request: Request) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
   }
 
@@ -41,17 +34,14 @@ export async function GET(request: Request) {
   const status = searchParams.get('status')
   const storyId = searchParams.get('storyId')
 
-  const notifications = await prisma.notification.findMany({
-    where: {
-      userId: session.userId,
-      ...(status === 'unread' ? { readAt: null } : {}),
-      ...(storyId ? { storyId } : {}),
-    },
-    orderBy: { createdAt: 'desc' },
-  })
+  const notificationRepo = createNotificationRepository()
+  const notifications = status === 'unread'
+    ? await notificationRepo.findUnread(userId)
+    : await notificationRepo.findMany(userId)
+  const filtered = storyId ? notifications.filter((item) => item.storyId === storyId) : notifications
 
   return NextResponse.json({
-    notifications: notifications.map((item) => ({
+    notifications: filtered.map((item) => ({
       id: item.id,
       type: item.type,
       message: item.message,
@@ -66,29 +56,23 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const session = await getSessionUser(request)
-    if (!session) {
+    const userId = await getSessionUserId(request)
+    if (!userId) {
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
 
     const body = await request.json()
     const data = markReadSchema.parse(body)
+    const notificationRepo = createNotificationRepository()
 
     if (data.all) {
-      await prisma.notification.updateMany({
-        where: { userId: session.userId, readAt: null },
-        data: { readAt: new Date() },
-      })
+      await notificationRepo.markAllAsRead(userId)
     } else if (data.storyId) {
-      await prisma.notification.updateMany({
-        where: { userId: session.userId, storyId: data.storyId, readAt: null },
-        data: { readAt: new Date() },
-      })
+      const notifications = await notificationRepo.findUnread(userId)
+      const targets = notifications.filter((item) => item.storyId === data.storyId)
+      await Promise.all(targets.map((item) => notificationRepo.markAsRead(item.id)))
     } else if (data.ids?.length) {
-      await prisma.notification.updateMany({
-        where: { userId: session.userId, id: { in: data.ids }, readAt: null },
-        data: { readAt: new Date() },
-      })
+      await Promise.all(data.ids.map((id) => notificationRepo.markAsRead(id)))
     }
 
     return NextResponse.json({ success: true })

@@ -1,27 +1,20 @@
 import { NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { createReviewRepository, createSessionRepository, createUserRepository } from "@/lib/repositories/factory"
 
-const SESSION_COOKIE = "netomari_session"
-
-function getSessionId(request: Request) {
+async function getSessionUserId(request: Request) {
+  const sessionRepo = createSessionRepository()
   const cookie = request.headers.get("cookie") ?? ""
   const match = cookie.match(/(?:^|; )netomari_session=([^;]+)/)
-  return match?.[1]
-}
-
-async function getSessionUser(request: Request) {
-  const sessionId = getSessionId(request)
+  const sessionId = match?.[1]
   if (!sessionId) return null
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-  })
+  const session = await sessionRepo.findById(sessionId)
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return null
   }
-  return session
+  return session.userId
 }
 
 export async function GET(
@@ -33,16 +26,15 @@ export async function GET(
   const { id } = await params
 
   if (mine) {
-    const session = await getSessionUser(request)
-    if (!session) {
+    const userId = await getSessionUserId(request)
+    if (!userId) {
       return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 })
     }
 
-    const review = await prisma.review.findFirst({
-      where: { id, authorId: session.userId },
-    })
+    const reviewRepo = createReviewRepository()
+    const review = await reviewRepo.findById(id)
 
-    if (!review) {
+    if (!review || review.authorId !== userId) {
       return NextResponse.json({ error: "レビューが見つかりません。" }, { status: 404 })
     }
 
@@ -64,14 +56,14 @@ export async function GET(
     })
   }
 
-  const review = await prisma.review.findUnique({
-    where: { id },
-    include: { author: true },
-  })
+  const reviewRepo = createReviewRepository()
+  const userRepo = createUserRepository()
+  const review = await reviewRepo.findById(id)
 
   if (!review) {
     return NextResponse.json({ error: "レビューが見つかりません。" }, { status: 404 })
   }
+  const author = await userRepo.findById(review.authorId)
 
   return NextResponse.json({
     review: {
@@ -79,8 +71,8 @@ export async function GET(
       targetType: review.targetType,
       targetId: review.targetId,
       author: {
-        id: review.author.id,
-        name: `${review.author.lastName}${review.author.firstName}`,
+        id: author?.id ?? "",
+        name: author ? `${author.lastName}${author.firstName}` : "",
       },
       rating: review.rating,
       title: review.title,
@@ -99,16 +91,15 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 })
   }
 
   const { id } = await params
-  const review = await prisma.review.findFirst({
-    where: { id, authorId: session.userId },
-  })
-  if (!review) {
+  const reviewRepo = createReviewRepository()
+  const review = await reviewRepo.findById(id)
+  if (!review || review.authorId !== userId) {
     return NextResponse.json({ error: "レビューが見つかりません。" }, { status: 404 })
   }
 
@@ -127,10 +118,7 @@ export async function PATCH(
     return NextResponse.json({ error: "評価は1〜5で入力してください。" }, { status: 400 })
   }
 
-  const updated = await prisma.review.update({
-    where: { id },
-    data: { rating, title, content, pros, cons, images },
-  })
+  const updated = await reviewRepo.update(id, { rating, title, content, pros, cons, images })
 
   return NextResponse.json({
     review: {
@@ -154,19 +142,18 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await getSessionUser(request)
-  if (!session) {
+  const userId = await getSessionUserId(request)
+  if (!userId) {
     return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 })
   }
 
   const { id } = await params
-  const review = await prisma.review.findFirst({
-    where: { id, authorId: session.userId },
-  })
-  if (!review) {
+  const reviewRepo = createReviewRepository()
+  const review = await reviewRepo.findById(id)
+  if (!review || review.authorId !== userId) {
     return NextResponse.json({ error: "レビューが見つかりません。" }, { status: 404 })
   }
 
-  await prisma.review.delete({ where: { id } })
+  await reviewRepo.delete(id)
   return NextResponse.json({ success: true })
 }

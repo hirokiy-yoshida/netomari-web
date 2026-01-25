@@ -1,19 +1,19 @@
 import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { createRentalVehicleRepository, createReservationRepository, createSessionRepository } from '@/lib/repositories/factory'
 
 const getSessionUserId = async (request: Request) => {
+  const sessionRepo = createSessionRepository()
+
   const cookie = request.headers.get('cookie') ?? ''
   const match = cookie.match(/(?:^|; )netomari_session=([^;]+)/)
   const sessionId = match?.[1]
   if (!sessionId) return null
 
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-  })
+  const session = await sessionRepo.findById(sessionId)
 
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return null
   }
@@ -28,13 +28,20 @@ export async function GET(request: Request) {
   }
 
   try {
-    const reservations = await prisma.reservation.findMany({
-      where: { userId },
-      include: { rentalVehicle: true },
-      orderBy: { createdAt: 'desc' },
-    })
+    const reservationRepo = createReservationRepository()
+    const rentalVehicleRepo = createRentalVehicleRepository()
+    const reservations = await reservationRepo.findMany(userId)
+    const reservationsWithVehicle = await Promise.all(
+      reservations.map(async (reservation) => {
+        const rentalVehicle = await rentalVehicleRepo.findById(reservation.rentalVehicleId)
+        return {
+          ...reservation,
+          rentalVehicle,
+        }
+      })
+    )
 
-    return NextResponse.json({ reservations })
+    return NextResponse.json({ reservations: reservationsWithVehicle })
   } catch (error) {
     console.error('Reservation GET failed', error)
     return NextResponse.json({ error: '予約の取得に失敗しました。' }, { status: 500 })
@@ -62,9 +69,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: '必須項目が不足しています。' }, { status: 400 })
     }
 
-    const rentalVehicle = await prisma.rentalVehicle.findUnique({
-      where: { id: rentalVehicleId },
-    })
+    const rentalVehicleRepo = createRentalVehicleRepository()
+    const rentalVehicle = await rentalVehicleRepo.findById(rentalVehicleId)
     if (!rentalVehicle) {
       return NextResponse.json({ error: 'レンタル車両が見つかりません。' }, { status: 404 })
     }
@@ -93,40 +99,29 @@ export async function POST(request: Request) {
     const tax = Math.floor(subtotal * 0.1)
     const total = subtotal + tax
 
-    const reservation = await prisma.$transaction(async (tx) => {
-      const created = await tx.reservation.create({
-        data: {
-          userId,
-          rentalVehicleId,
-          startDate: parsedStart,
-          endDate: parsedEnd,
-          days: Number(days),
-          subtotal,
-          tax,
-          total,
-          options: optionList,
-          paymentMethod: paymentMethod ?? 'credit_card',
-          paymentStatus: 'paid',
-          status: 'Confirmed',
-        },
-        include: { rentalVehicle: true },
-      })
-
-      const existing = Array.isArray(rentalVehicle.unavailableDates)
-        ? rentalVehicle.unavailableDates
-        : []
-      const nextUnavailable = Array.from(new Set([...existing, ...reservedDates]))
-      await tx.rentalVehicle.update({
-        where: { id: rentalVehicleId },
-        data: {
-          unavailableDates: nextUnavailable,
-        },
-      })
-
-      return created
+    const reservationRepo = createReservationRepository()
+    const reservation = await reservationRepo.create({
+      userId,
+      rentalVehicleId,
+      startDate: parsedStart,
+      endDate: parsedEnd,
+      days: Number(days),
+      subtotal,
+      tax,
+      total,
+      options: optionList,
+      paymentMethod: paymentMethod ?? 'credit_card',
+      status: 'Confirmed',
     })
 
-    return NextResponse.json({ reservation })
+    await rentalVehicleRepo.addUnavailableDates(rentalVehicleId, reservedDates)
+
+    return NextResponse.json({
+      reservation: {
+        ...reservation,
+        rentalVehicle,
+      },
+    })
   } catch (error) {
     console.error('Reservation POST failed', error)
     return NextResponse.json({ error: '予約の作成に失敗しました。' }, { status: 500 })

@@ -1,32 +1,32 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { prisma } from '@/lib/prisma'
-
-const SESSION_COOKIE = 'netomari_session'
+import {
+  createNotificationRepository,
+  createSessionRepository,
+  createStoryAnswerRepository,
+  createStoryQuestionRepository,
+  createStoryRepository,
+  createUserRepository,
+} from '@/lib/repositories/factory'
 
 const questionSchema = z.object({
   content: z.string().min(1),
 })
 
-function getSessionId(request: Request) {
+async function getSessionUserId(request: Request) {
+  const sessionRepo = createSessionRepository()
   const cookie = request.headers.get('cookie') ?? ''
   const match = cookie.match(/(?:^|; )netomari_session=([^;]+)/)
-  return match?.[1]
-}
-
-async function getSessionUser(request: Request) {
-  const sessionId = getSessionId(request)
+  const sessionId = match?.[1]
   if (!sessionId) return null
-  const session = await prisma.session.findUnique({
-    where: { id: sessionId },
-  })
+  const session = await sessionRepo.findById(sessionId)
   if (!session || session.expiresAt < new Date()) {
     if (session) {
-      await prisma.session.delete({ where: { id: session.id } })
+      await sessionRepo.delete(session.id)
     }
     return null
   }
-  return session
+  return session.userId
 }
 
 export async function GET(
@@ -35,47 +35,58 @@ export async function GET(
 ) {
   const { id } = await params
 
-  const story = await prisma.story.findFirst({
-    where: { id, status: 'Published' },
-  })
+  const storyRepo = createStoryRepository()
+  const questionRepo = createStoryQuestionRepository()
+  const answerRepo = createStoryAnswerRepository()
+  const userRepo = createUserRepository()
+  const story = await storyRepo.findById(id)
 
-  if (!story) {
+  if (!story || story.status !== 'Published') {
     return NextResponse.json({ error: '投稿が見つかりません。' }, { status: 404 })
   }
 
-  const questions = await prisma.storyQuestion.findMany({
-    where: { storyId: id },
-    orderBy: { createdAt: 'desc' },
-    include: {
-      author: true,
-      answers: {
-        orderBy: { createdAt: 'asc' },
-        include: { author: true },
-      },
-    },
-  })
+  const questions = await questionRepo.findMany(id)
+  const answersByQuestion = await Promise.all(
+    questions.map(async (question) => {
+      const answers = await answerRepo.findMany(question.id)
+      return [question.id, answers] as const
+    })
+  )
+  const answersMap = new Map(answersByQuestion)
 
   return NextResponse.json({
-    questions: questions.map((question) => ({
-      id: question.id,
-      content: question.content,
-      createdAt: question.createdAt.toISOString(),
-      updatedAt: question.updatedAt.toISOString(),
-      author: {
-        id: question.author.id,
-        name: `${question.author.lastName}${question.author.firstName}`,
-      },
-      answers: question.answers.map((answer) => ({
-        id: answer.id,
-        content: answer.content,
-        createdAt: answer.createdAt.toISOString(),
-        updatedAt: answer.updatedAt.toISOString(),
-        author: {
-          id: answer.author.id,
-          name: `${answer.author.lastName}${answer.author.firstName}`,
-        },
-      })),
-    })),
+    questions: await Promise.all(
+      questions.map(async (question) => {
+        const author = await userRepo.findById(question.authorId)
+        const answers = answersMap.get(question.id) ?? []
+        const mappedAnswers = await Promise.all(
+          answers.map(async (answer) => {
+            const answerAuthor = await userRepo.findById(answer.authorId)
+            return {
+              id: answer.id,
+              content: answer.content,
+              createdAt: answer.createdAt.toISOString(),
+              updatedAt: answer.updatedAt.toISOString(),
+              author: {
+                id: answerAuthor?.id ?? '',
+                name: answerAuthor ? `${answerAuthor.lastName}${answerAuthor.firstName}` : '',
+              },
+            }
+          })
+        )
+        return {
+          id: question.id,
+          content: question.content,
+          createdAt: question.createdAt.toISOString(),
+          updatedAt: question.updatedAt.toISOString(),
+          author: {
+            id: author?.id ?? '',
+            name: author ? `${author.lastName}${author.firstName}` : '',
+          },
+          answers: mappedAnswers,
+        }
+      })
+    ),
   })
 }
 
@@ -84,44 +95,40 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getSessionUser(request)
-    if (!session) {
+    const userId = await getSessionUserId(request)
+    if (!userId) {
       return NextResponse.json({ error: 'ログインが必要です。' }, { status: 401 })
     }
 
     const { id } = await params
-    const story = await prisma.story.findFirst({
-      where: { id, status: 'Published' },
-    })
+    const storyRepo = createStoryRepository()
+    const questionRepo = createStoryQuestionRepository()
+    const notificationRepo = createNotificationRepository()
+    const userRepo = createUserRepository()
+    const story = await storyRepo.findById(id)
 
-    if (!story) {
+    if (!story || story.status !== 'Published') {
       return NextResponse.json({ error: '投稿が見つかりません。' }, { status: 404 })
     }
 
     const body = await request.json()
     const data = questionSchema.parse(body)
 
-    const question = await prisma.storyQuestion.create({
-      data: {
-        content: data.content,
-        storyId: id,
-        authorId: session.userId,
-      },
-      include: { author: true },
-    })
+    const question = await questionRepo.create(id, userId, data.content)
 
-    if (story.authorId !== session.userId) {
-      await prisma.notification.create({
-        data: {
-          userId: story.authorId,
-          type: 'StoryQuestion',
-          message: '新しい質問が届きました。',
-          storyId: story.id,
-          questionId: question.id,
-        },
+    if (story.authorId !== userId) {
+      await notificationRepo.create({
+        userId: story.authorId,
+        type: 'StoryQuestion',
+        message: '新しい質問が届きました。',
+        storyId: story.id,
+        questionId: question.id,
+        answerId: null,
+        readAt: null,
       })
     }
 
+    const author = await userRepo.findById(question.authorId)
     return NextResponse.json({
       question: {
         id: question.id,
@@ -129,8 +136,8 @@ export async function POST(
         createdAt: question.createdAt.toISOString(),
         updatedAt: question.updatedAt.toISOString(),
         author: {
-          id: question.author.id,
-          name: `${question.author.lastName}${question.author.firstName}`,
+          id: author?.id ?? '',
+          name: author ? `${author.lastName}${author.firstName}` : '',
         },
         answers: [],
       },
